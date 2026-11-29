@@ -2,8 +2,17 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
 load("@rules_java//java:java_library.bzl", "java_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//rules:rules.bzl", "android_binary", "android_library")
-load(":test.bzl", "fake_cc_toolchain_config", "has_multi_split_test", "multiple_android_platforms_test")
+load(
+    ":test.bzl",
+    "desugar_globals_disabled_when_desugar_off_test",
+    "desugar_globals_without_java8_libs_test",
+    "fake_cc_toolchain_config",
+    "has_multi_split_test",
+    "multiple_android_platforms_test",
+    "no_desugar_java8_libs_apk",
+)
 
 filegroup(name = "empty")
 
@@ -125,5 +134,40 @@ build_test(
     size = "small",
     targets = [
         ":so_file_from_app",
+    ],
+)
+
+desugar_globals_without_java8_libs_test(
+    name = "desugar_globals_without_java8_libs_test",
+    target_under_test = ":basicapp",
+)
+
+desugar_globals_disabled_when_desugar_off_test(
+    name = "desugar_globals_disabled_when_desugar_off_test",
+    target_under_test = ":basicapp",
+)
+
+android_binary(
+    name = "recordapp",
+    srcs = ["java/com/recordapp/RecordActivity.java"],
+    custom_package = "com.recordapp",
+    manifest = "AndroidManifest.xml",
+)
+
+no_desugar_java8_libs_apk(
+    name = "recordapp_no_java8_libs_apk",
+    apk = ":recordapp.apk",
+)
+
+py_test(
+    name = "desugar_globals_test",
+    srcs = ["desugar_globals_test.py"],
+    args = [
+        "$(location @androidsdk//:dexdump)",
+        "$(rootpath :recordapp_no_java8_libs_apk)",
+    ],
+    data = [
+        ":recordapp_no_java8_libs_apk",
+        "@androidsdk//:dexdump",
     ],
 )
