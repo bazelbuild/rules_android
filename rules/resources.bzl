@@ -471,11 +471,15 @@ def _resource_overlays(deps, compiled = []):
     # AAPT2's last overlay wins. Visit later dependencies first, then the library
     # itself. Postorder keeps shared dependencies below every consumer, matching
     # Gradle's resource overlay precedence.
-    return depset(
-        compiled,
-        transitive = [dep.resource_overlays for dep in utils.collect_providers(StarlarkAndroidResourcesInfo, deps)[::-1]],
-        order = "postorder",
-    )
+    transitive = []
+    for dep in utils.collect_providers(StarlarkAndroidResourcesInfo, deps)[::-1]:
+        overlays = getattr(dep, "resource_overlays", None)
+        if overlays == None:
+            # A producer without ordering information needs legacy ordering
+            # for the entire graph so that none of its resources are dropped.
+            return None
+        transitive.append(overlays)
+    return depset(compiled, transitive = transitive, order = "postorder")
 
 def _package(
         ctx,
@@ -1352,6 +1356,7 @@ def _process(
     data_binding_layout_info = None
     processed_resources = resource_files
     processed_manifest = None
+    dependency_overlays = _resource_overlays(deps + exports)
     if not defines_resources:
         if aapt:
             # Generate an empty manifest with the right package
@@ -1373,7 +1378,7 @@ def _process(
                 out_r_src_jar = ctx.actions.declare_file(ctx.label.name + ".srcjar"),
                 out_r_txt = r_txt,
                 out_manifest = out_manifest,
-                resource_overlays = _resource_overlays(deps + exports),
+                resource_overlays = dependency_overlays,
                 manifest = generated_manifest,
                 assets = assets,
                 assets_dir = assets_dir,
@@ -1563,7 +1568,10 @@ def _process(
             out_r_txt = r_txt,
             out_file = apk,
             compiled_resources = compiled_resources,
-            transitive_compiled_resources = _resource_overlays(deps + exports),
+            transitive_compiled_resources = dependency_overlays if dependency_overlays != None else depset(
+                transitive = transitive_compiled_resources,
+                order = "preorder",
+            ),
             transitive_compiled_resources_with_public_xml = depset(
                 transitive = transitive_compiled_resources_with_public_xml,
                 order = "preorder",

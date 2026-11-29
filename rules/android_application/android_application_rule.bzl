@@ -125,7 +125,7 @@ def _process_feature_module(
         out_file = res_apk,
         manifest = manifest,
         java_package = java_package,
-        resource_overlays = res.resource_overlays,
+        resource_overlays = getattr(res, "resource_overlays", None),
         direct_resources_nodes = res.direct_resources_nodes,
         transitive_resources_nodes = res.transitive_resources_nodes,
         transitive_manifests = [res.transitive_manifests],
