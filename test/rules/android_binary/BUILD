@@ -147,11 +147,20 @@ desugar_globals_disabled_when_desugar_off_test(
     target_under_test = ":basicapp",
 )
 
+java_library(
+    name = "record_lib",
+    srcs = [
+        "java/com/recordapp/Entry.java",
+        "java/com/recordapp/RecordHolder.java",
+    ],
+)
+
 android_binary(
     name = "recordapp",
     srcs = ["java/com/recordapp/RecordActivity.java"],
     custom_package = "com.recordapp",
     manifest = "AndroidManifest.xml",
+    deps = [":record_lib"],
 )
 
 no_desugar_java8_libs_apk(

@@ -19,15 +19,12 @@ package com.recordapp;
 import android.app.Activity;
 import android.os.Bundle;
 
-/** Activity referencing a Java record to verify desugar globals are packaged. */
+/** Activity referencing a Java record via a java_library to verify desugar globals are packaged. */
 public class RecordActivity extends Activity {
-
-  public record Entry(String value) {}
 
   @Override
   public void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
-    Entry entry = new Entry("ok");
-    setTitle(entry.value());
+    setTitle(RecordHolder.getValue());
   }
 }

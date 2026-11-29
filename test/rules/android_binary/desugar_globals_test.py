@@ -49,7 +49,7 @@ class DesugarGlobalsTest(unittest.TestCase):
     dexdump_stdout = "\n".join(combined_dump)
 
     self.assertIn(
-        "Class descriptor  : 'Lcom/recordapp/RecordActivity$Entry;'",
+        "Class descriptor  : 'Lcom/recordapp/Entry;'",
         dexdump_stdout,
     )
     self.assertIn(
