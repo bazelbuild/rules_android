@@ -97,9 +97,10 @@ java_library(
     ],
     # Do not sort: Deps order matters until android_tools.jar deps are deleted (b/393172052).
     deps = [
-        # Do not sort: Somehow putting the protobuf deps after android_ide_common
-        # can cause class not found errors at runtime related to protobuf.
+        # Do not sort: Keep protobuf and Guava ahead of android_ide_common_30_1_3
+        # so its older transitive versions do not shadow them on the runtime classpath.
         "@com_google_protobuf//:protobuf_java",
+        "@rules_android_maven//:com_google_guava_guava",
         "@android_ide_common_30_1_3//:com_android_tools_common",
         "@android_ide_common_30_1_3//:com_android_tools_sdk_common",
         "@bazel_worker_java//:worker_protocol_java_proto",
@@ -107,7 +108,6 @@ java_library(
         "@rules_android_maven//:com_beust_jcommander",
         "@rules_android_maven//:com_google_code_findbugs_jsr305",
         "@rules_android_maven//:com_google_errorprone_error_prone_annotations",
-        "@rules_android_maven//:com_google_guava_guava",
         "@rules_java//java/runfiles",
         ":android_common_30_1_3",
         ":android_databinding_wrapper_lib",
