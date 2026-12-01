@@ -17,11 +17,6 @@ filegroup(
     ],
 )
 
-filegroup(
-    name = "empty",
-    srcs = [],
-)
-
 bzl_library(
     name = "bzl",
     srcs = glob(["*.bzl"]),
@@ -131,12 +126,6 @@ bool_flag(
     visibility = ["//visibility:public"],
 )
 
-label_flag(
-    name = "optimizing_dexer",
-    build_setting_default = ":empty",
-    visibility = ["//visibility:public"],
-)
-
 string_flag(
     name = "android_compiler",
     build_setting_default = "null",
@@ -168,12 +157,6 @@ bool_flag(
     name = "experimental_android_library_exports_manifest_default",
     build_setting_default = False,
     scope = "universal",
-    visibility = ["//visibility:public"],
-)
-
-label_flag(
-    name = "legacy_main_dex_list_generator",
-    build_setting_default = ":empty",
     visibility = ["//visibility:public"],
 )
 
