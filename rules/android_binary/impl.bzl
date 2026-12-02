@@ -436,7 +436,7 @@ def _process_deploy_jar(ctx, validation_ctx, stamp_ctx, manifest_ctx, jvm_ctx, b
             ),
         )
 
-    filtered_deploy_jar, desugar_dict = None, {}
+    filtered_deploy_jar, desugar_dict, library_r_jar_dict = None, {}, {}
     transitive_runtime_jars_for_archive = []
     binary_runtime_jars = []
     java_toolchain = common.get_java_toolchain(ctx)
@@ -520,10 +520,30 @@ def _process_deploy_jar(ctx, validation_ctx, stamp_ctx, manifest_ctx, jvm_ctx, b
         )
         deploy_jar = filtered_deploy_jar
 
+    one_version_inputs = runtime_jars
+    neverlink_jars = getattr(java_info, "_transitive_neverlink_jars", None)
+    if (neverlink_jars and
+        ctx.fragments.java.one_version_enforcement_level != "OFF" and
+        acls.in_android_binary_one_version_neverlink_rollout(str(ctx.label))):
+        if desugar_dict or library_r_jar_dict:
+            # runtime_jars contains desugared copies of some jars instead of the jars themselves,
+            # and omits library R jars. Exclude both from neverlink_jars (keying by short_path so
+            # cross-configuration File objects for the same target are also deduplicated); exact
+            # duplicates of undesugared runtime jars are removed by the depset union.
+            excluded_jar_paths = {jar.short_path: True for jar in desugar_dict}
+            for jar in library_r_jar_dict:
+                excluded_jar_paths[jar.short_path] = True
+            neverlink_jars = depset([
+                jar
+                for jar in neverlink_jars.to_list()
+                if jar.short_path not in excluded_jar_paths
+            ])
+        one_version_inputs = depset(transitive = [runtime_jars, neverlink_jars])
+
     use_validation = acls.in_android_binary_one_version_validation_rollout(str(ctx.label))
     one_version_enforcement_output = java.check_one_version(
         ctx,
-        inputs = runtime_jars,
+        inputs = one_version_inputs,
         java_toolchain = java_toolchain,
         one_version_enforcement_level = ctx.fragments.java.one_version_enforcement_level,
         use_allowlist_for_tests = ctx.attr.testonly if use_validation else False,
