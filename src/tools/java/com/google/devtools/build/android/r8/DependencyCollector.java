@@ -68,6 +68,15 @@ public interface DependencyCollector {
   default void recordDefaultMethods(String origin, int count) {}
 
   /**
+   * Returns whether this collector records class/interface dependency metadata. Implementations
+   * that do not collect metadata (such as {@link NoWriteCollectors}) can return {@code false} to
+   * skip scanning class files.
+   */
+  default boolean recordsDependencies() {
+    return true;
+  }
+
+  /**
    * Returns metadata to include into the desugaring output or {@code null} if none. Returning
    * anything but {@code null} will cause an extra file to be written into the output, including an
    * empty array.

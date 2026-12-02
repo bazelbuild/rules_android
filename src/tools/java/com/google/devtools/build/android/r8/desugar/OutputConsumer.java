@@ -112,15 +112,21 @@ public class OutputConsumer implements ClassFileConsumer {
       contextMappingContent = contextMappingBuilder.toString().getBytes(UTF_8);
     }
 
-    FilteringDependencyCollector dependencyCollector =
-        new FilteringDependencyCollector(this.dependencyCollector);
-    initializeInputDependencies(handler, dependencyCollector);
-    dependencyCollector.setFiltering();
+    // Skip re-reading the input archive and ASM-scanning every class file when the collector does
+    // not record class/interface dependency metadata (e.g. NoWriteCollectors).
+    FilteringDependencyCollector filteringCollector = null;
+    if (dependencyCollector.recordsDependencies()) {
+      filteringCollector = new FilteringDependencyCollector(dependencyCollector);
+      initializeInputDependencies(handler, filteringCollector);
+      filteringCollector.setFiltering();
+    }
     try (ZipOutputStream out =
         new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(archive)))) {
       for (ClassFileData classFile : classFiles) {
         ZipUtils.addEntry(classFile.fileName, classFile.data, ZipEntry.STORED, out);
-        new DesugaredClassFileDependencyCollector(classFile, dependencyCollector).run();
+        if (filteringCollector != null) {
+          new DesugaredClassFileDependencyCollector(classFile, filteringCollector).run();
+        }
       }
       // Add context-mapping if required.
       if (contextMappingContent != null) {
