@@ -71,22 +71,25 @@ def _make_r_jar(ctx, r_java, packages, out_r_jar):
         content = "\n".join(packages.to_list()),
     )
 
+    java_toolchain = ctx.attr._java_toolchain[java_common.JavaToolchainInfo]
+    java_runtime = java_toolchain.java_runtime
+
     rjar_args = ctx.actions.args()
     rjar_args.add("rjar")
-    rjar_args.add("--jdk", utils.host_jvm_path(ctx))
+    rjar_args.add("--jdk", java_runtime.java_executable_exec_path)
     rjar_args.add("--jartool", utils.first(ctx.attr._jar_tool[DefaultInfo].files.to_list()).path)
     rjar_args.add("--rjava", r_java.path)
     rjar_args.add("--pkgs", r_packages.path)
     rjar_args.add("--rjar", out_r_jar.path)
     rjar_args.add("--target_label", str(ctx.label))
-    rjar_args.add_joined("--jvm_opts", ctx.attr._java_toolchain[java_common.JavaToolchainInfo].jvm_opt, join_with = " ")
+    rjar_args.add_joined("--jvm_opts", java_toolchain.jvm_opt, join_with = " ")
 
     # Call action binary.
     ctx.actions.run(
         executable = ctx.executable._android_kit,
         arguments = [rjar_args],
         tools = ctx.attr._jar_tool[DefaultInfo].files,
-        inputs = depset([r_packages, r_java], transitive = [ctx.attr._java_jdk[DefaultInfo].files]),
+        inputs = depset([r_packages, r_java], transitive = [java_runtime.files]),
         outputs = [out_r_jar],
         mnemonic = "RJar",
         progress_message = "MI RJar %{output}",
