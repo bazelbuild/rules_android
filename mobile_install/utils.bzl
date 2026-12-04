@@ -182,10 +182,14 @@ def dex(ctx, jar, out_dex_shards, deps = None, bootclasspath = None):
     java = java_runtime.java_executable_exec_path
 
     # Performance-related JVM flags for the desugar tool.
+    # Disables C2 optimizations to favor faster startup on one-shot Forge actions
+    # (matching _C1_ONLY_FLAGS in busybox.bzl).
     jvm_flags = BASE_JVMOPTS + [
         # b/71513487
         "-Xms8g",
         "-Xmx8g",
+        "-XX:+TieredCompilation",
+        "-XX:TieredStopAtLevel=1",
     ]
 
     launcher_args = ctx.actions.args()
