@@ -13,29 +13,42 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Verify the genrules that run the R8 global synthetics generator set
-# deterministicdebugging. Without it the entry order of the output zip varies
-# between runs.
+# --- begin runfiles.bash initialization v3 ---
+# Copy-pasted from the Bazel Bash runfiles library v3.
+set -uo pipefail; set +e; f=bazel_tools/tools/bash/runfiles/runfiles.bash
+source "${RUNFILES_DIR:-/dev/null}/$f" 2>/dev/null || \
+  source "$(grep -sm1 "^$f " "${RUNFILES_MANIFEST_FILE:-/dev/null}" | cut -f2- -d' ')" 2>/dev/null || \
+  source "$0.runfiles/$f" 2>/dev/null || \
+  source "$(grep -sm1 "^$f " "$0.runfiles_manifest" | cut -f2- -d' ')" 2>/dev/null || \
+  source "$(grep -sm1 "^$f " "$0.exe.runfiles_manifest" | cut -f2- -d' ')" 2>/dev/null || \
+  { echo>&2 "ERROR: cannot find $f"; exit 1; }; f=; set -e
+# --- end runfiles.bash initialization v3 ---
 
-set -euo pipefail
+# The R8 global synthetics generator emits its zip entries in a different order
+# on every run. The genrules re-pack the output, so the entries must be sorted
+# by name, have no directory entries and carry a fixed timestamp.
 
-rules="$1"
-flag="-Dcom.android.tools.r8.deterministicdebugging=1"
-
-for name in desugar_globals desugar_globals_classes; do
-  # Keep only the lines of this genrule: from its name to the next rule.
-  cmd="$(awk -v n="name = \"${name}\"" '
-    /^genrule\(/ { in_rule = 0 }
-    index($0, n) { in_rule = 1 }
-    in_rule && /cmd = / { print }
-  ' "$rules")"
-  if [[ -z "$cmd" ]]; then
-    echo "FAIL: no cmd found for //tools/android:${name}" >&2
+for arg in "$@"; do
+  zip="$(rlocation "$arg")"
+  names="$(unzip -Z1 "$zip")"
+  if [[ -z "$names" ]]; then
+    echo "FAIL: $arg has no entries" >&2
     exit 1
   fi
-  if [[ "$cmd" != *"$flag"* ]]; then
-    echo "FAIL: //tools/android:${name} does not pass ${flag}" >&2
-    echo "$cmd" >&2
+  if [[ "$names" != "$(LC_ALL=C sort <<<"$names")" ]]; then
+    echo "FAIL: entries of $arg are not sorted:" >&2
+    echo "$names" >&2
+    exit 1
+  fi
+  if grep -q '/$' <<<"$names"; then
+    echo "FAIL: $arg has directory entries:" >&2
+    echo "$names" >&2
+    exit 1
+  fi
+  # zipper pins every entry to 2010-01-01 00:00.
+  if unzip -Z "$zip" | grep -E '^[-dl]' | grep -qv ' 10-Jan-01 00:00 '; then
+    echo "FAIL: $arg has entries without the fixed timestamp:" >&2
+    unzip -Z "$zip" >&2
     exit 1
   fi
 done
