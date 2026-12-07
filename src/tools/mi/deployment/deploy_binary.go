@@ -46,9 +46,10 @@ var (
 	userID         = flag.Int("user", 0, "User id to install the app for.")
 
 	// Studio deployer args
-	studioDeployerPath = flag.String("studio_deployer", "", "Path to the Android Studio deployer.")
-	optimisticInstall  = flag.Bool("optimistic-install", false, "If true, try to push changes to the device without installing.")
-	studioVerboseLog   = flag.Bool("studio-verbose-log", false, "If true, enable verbose logging for the Android Studio deployer")
+	studioDeployerPath  = flag.String("studio_deployer", "", "Path to the Android Studio deployer.")
+	optimisticInstall   = flag.Bool("optimistic-install", false, "If true, try to push changes to the device without installing.")
+	studioVerboseLog    = flag.Bool("studio-verbose-log", false, "If true, enable verbose logging for the Android Studio deployer")
+	maxDeltaPatchSizeMB = flag.Int("max-delta-patch-size-mb", 0, "Maximum delta patch size in MB, forwarded to the Android Studio deployer as --max-delta-patch-size-mb. 0 (default) keeps the deployer's own limit.")
 
 	// Need to double up on launch_app due as the built-in flag module does not support noXX for bool flags.
 	// Some users are using --nolaunch_app, so we need to explicitly declare this flag
@@ -178,7 +179,7 @@ func main() {
 	startTime := time.Now()
 
 	pprint.Info("Installing application using the Android Studio deployer ...")
-	if err := deployment.AndroidStudioSync(ctx, deviceSerial, port, appPackage, *splits, *studioDeployerPath, *adbPath, *javaHome, *optimisticInstall, *studioVerboseLog, *userID, *useADBRoot); err != nil {
+	if err := deployment.AndroidStudioSync(ctx, deviceSerial, port, appPackage, *splits, *studioDeployerPath, *adbPath, *javaHome, *optimisticInstall, *studioVerboseLog, *maxDeltaPatchSizeMB, *userID, *useADBRoot); err != nil {
 		flushAndExitf(ctx, "", "", "", "", "Got error installing using the Android Studio deployer: %v", err)
 	}
 
