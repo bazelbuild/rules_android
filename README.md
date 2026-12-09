@@ -36,7 +36,7 @@ Bzlmod is the recommended way to depend on these rules. Add the following to you
 Registry; pin a newer version if one is available.
 
 ```starlark
-bazel_dep(name = "rules_java", version = "9.0.3")
+bazel_dep(name = "rules_java", version = "10.0.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.1")
 
 bazel_dep(name = "rules_android", version = "0.7.3")

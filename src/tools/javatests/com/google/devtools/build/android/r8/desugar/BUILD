@@ -11,10 +11,7 @@ package(
 java_test(
     name = "DesugarBasicTest",
     size = "small",
-    srcs = [
-        "DesugarBasicTest.java",
-        "DesugarInfoCollector.java",
-    ] + glob(["basic/*.java"]),
+    srcs = ["DesugarBasicTest.java"],
     data = [
         ":testdata_basic",
         ":testdata_basic_desugared",
@@ -40,11 +37,31 @@ java_test(
         "-DDesugarBasicTest.testdata_basic_sharded_2_with_dependency_metadata=$(location :testdata_basic_sharded_2_with_dependency_metadata.jar)",
     ],
     deps = [
+        ":desugar_basic_test_helpers",
         "//src/tools/java/com/google/devtools/build/android/r8",
         "//third_party/bazel/src/main/protobuf:desugar_deps_java_proto",
         "@rules_android_maven//:com_google_guava_guava",
         "@rules_android_maven//:com_google_truth_truth",
         "@rules_android_maven//:junit_junit",
+        "@rules_android_maven//:org_ow2_asm_asm",
+    ],
+)
+
+java_library(
+    name = "desugar_basic_test_helpers",
+    testonly = True,
+    srcs = [
+        "DesugarInfoCollector.java",
+        "basic/A.java",
+        "basic/B.java",
+        "basic/C.java",
+        "basic/I.java",
+        "basic/J.java",
+        "basic/K.java",
+        "basic/TestClass.java",
+    ],
+    deps = [
+        "@rules_android_maven//:com_google_truth_truth",
         "@rules_android_maven//:org_ow2_asm_asm",
     ],
 )
