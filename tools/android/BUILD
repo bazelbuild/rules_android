@@ -632,11 +632,10 @@ _SORT_ZIP_ENTRIES = """
     raw=$$(pwd)/$@.raw.zip
     out=$$(pwd)/$@
     dir=$$(mktemp -d)
+    trap 'rm -rf "$$dir" "$$raw"' EXIT
     cd $$dir
     $$zipper x $$raw
     $$zipper cC $$out $$(find . -type f | sed 's|^\\./||' | LC_ALL=C sort)
-    cd - >/dev/null
-    rm -rf $$dir $$raw
 """
 
 genrule(
