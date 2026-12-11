@@ -20,6 +20,7 @@ load(
     _utils = "utils",
     _utils_testing = "testing",
 )
+load("//providers:providers.bzl", "AndroidBinaryNativeLibsInfo")
 load("//rules:visibility.bzl", "PROJECT_VISIBILITY")
 load(
     "//test/utils:lib.bzl",
@@ -50,8 +51,8 @@ fake_cc_toolchain_config = rule(
 )
 
 def multiple_android_platforms_test_impl(ctx):
-    """Tests that android_binary successfully analyzes with
-    multiple values in --android_platforms.
+    """Tests that android_binary analyzes with multiple values in
+    --android_platforms and places each split's native libs under its own ABI.
 
     Args:
         ctx: The ctx.
@@ -60,9 +61,9 @@ def multiple_android_platforms_test_impl(ctx):
         The providers.
     """
 
-    # This test only needs to run analysis on the android_binary
-    # in target_under_test.
     env = analysistest.begin(ctx)
+    native_libs = analysistest.target_under_test(env)[AndroidBinaryNativeLibsInfo].native_libs
+    asserts.equals(env, ["arm64-v8a", "armeabi-v7a"], sorted(native_libs.keys()))
     return analysistest.end(env)
 
 multiple_android_platforms_test = analysistest.make(
