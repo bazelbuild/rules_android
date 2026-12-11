@@ -357,9 +357,16 @@ def _process_dex(ctx, validation_ctx, packaged_resources_ctx, manifest_ctx, depl
             toolchain_type = ANDROID_TOOLCHAIN_TYPE,
         )
 
-    if read_possibly_native_flag(ctx, "desugar_java8_libs") and classes_dex_zip.extension == "zip":
-        final_classes_dex_zip = _dex.get_dx_artifact(ctx, "final_classes_dex.zip")
+    dexes_to_append = []
+    if (
+        read_possibly_native_flag(ctx, "desugar_for_android") and
+        not is_binary_optimized and
+        classes_dex_zip.extension == "zip" and
+        hasattr(get_android_toolchain(ctx), "desugar_globals_dex_archive")
+    ):
+        dexes_to_append.append(utils.only(get_android_toolchain(ctx).desugar_globals_dex_archive.files.to_list()))
 
+    if read_possibly_native_flag(ctx, "desugar_java8_libs") and classes_dex_zip.extension == "zip":
         java8_legacy_dex, java8_legacy_dex_map = _dex.get_java8_legacy_dex_and_map(
             ctx,
             bootclasspath_jar = utils.only(common.get_java_toolchain(ctx)[java_common.JavaToolchainInfo].bootclasspath.to_list()),
@@ -377,10 +384,12 @@ def _process_dex(ctx, validation_ctx, packaged_resources_ctx, manifest_ctx, depl
                 toolchain_type = ANDROID_TOOLCHAIN_TYPE,
             )
 
-        dexes_to_append = []
-        if not is_binary_optimized:
-            dexes_to_append.append(utils.only(get_android_toolchain(ctx).desugar_globals_dex_archive.files.to_list()))
         dexes_to_append.append(java8_legacy_dex)
+    else:
+        final_proguard_output_map = postprocessing_output_map if postprocessing_output_map else proguard_output_map
+
+    if dexes_to_append:
+        final_classes_dex_zip = _dex.get_dx_artifact(ctx, "final_classes_dex.zip")
         _dex.append_desugar_dexes(
             ctx,
             output = final_classes_dex_zip,
@@ -390,7 +399,6 @@ def _process_dex(ctx, validation_ctx, packaged_resources_ctx, manifest_ctx, depl
         )
     else:
         final_classes_dex_zip = classes_dex_zip
-        final_proguard_output_map = postprocessing_output_map if postprocessing_output_map else proguard_output_map
 
     dex_info = AndroidDexInfo(
         deploy_jar = deploy_jar,
