@@ -237,9 +237,7 @@ def make_attrs(additional_aspects = [], native_libs_transition = None):
                 providers = [java_common.JavaRuntimeInfo],
             ),
             _implicit_classpath = attr.label_list(
-                default = [
-                    Label("//tools/android:android_jar"),
-                ],
+                default = [],
             ),
             _manifest_merge_order = attr.label(
                 default = "//rules/flags:manifest_merge_order",

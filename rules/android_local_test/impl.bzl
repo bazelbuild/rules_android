@@ -317,7 +317,7 @@ def _process_deploy_jar(ctx, java_package, jvm_ctx, proto_ctx, resources_ctx, **
             deploy_jar = ctx.outputs.deploy_jar,
             validation_outputs = [one_version_enforcement_output] if one_version_enforcement_output else [],
         ),
-        runfiles = ctx.runfiles(files = res_runfiles, transitive_files = classpath),
+        runfiles = ctx.runfiles(files = res_runfiles),
     )
 
 def _preprocess_stub(ctx, **_unused_sub_ctxs):
