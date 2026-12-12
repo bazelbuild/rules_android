@@ -621,12 +621,34 @@ java_library(
     ],
 )
 
+# The R8 global synthetics generator writes its zip entries in a different order on every run.
+# This script re-packs the zip $@.raw.zip into $@ with the entries sorted by name and no
+# directory entries. zipper writes a fixed timestamp for every entry, so the output is
+# reproducible. singlejar is not used because it always adds META-INF/ and
+# META-INF/MANIFEST.MF to the output.
+_SORT_ZIP_ENTRIES = """
+    set -eu
+    zipper=$$(pwd)/$(execpath @bazel_tools//tools/zip:zipper)
+    raw=$$(pwd)/$@.raw.zip
+    out=$$(pwd)/$@
+    dir=$$(mktemp -d)
+    trap 'rm -rf "$$dir" "$$raw"' EXIT
+    cd $$dir
+    $$zipper x $$raw
+    $$zipper cC $$out $$(find . -type f | sed 's|^\\./||' | LC_ALL=C sort)
+"""
+
 genrule(
     name = "desugar_globals",
     outs = ["desugar.globals"],
-    cmd = "$(JAVA) -Dcom.android.tools.r8.disableLambdaMethodAnnotations -jar $(location :global_synthetics_generator_deploy.jar) --min-api {} --output $@".format(min_sdk_version.DEX_DESUGAR),
+    cmd = """
+    $(JAVA) -Dcom.android.tools.r8.disableLambdaMethodAnnotations -jar $(location :global_synthetics_generator_deploy.jar) --min-api {} --output $@.raw.zip
+""".format(min_sdk_version.DEX_DESUGAR) + _SORT_ZIP_ENTRIES,
     toolchains = ["//tools/jdk:current_host_java_runtime"],
-    tools = [":global_synthetics_generator_deploy.jar"],
+    tools = [
+        ":global_synthetics_generator_deploy.jar",
+        "@bazel_tools//tools/zip:zipper",
+    ],
     visibility = ["//visibility:public"],
 )
 
@@ -645,9 +667,14 @@ genrule(
 genrule(
     name = "desugar_globals_classes",
     outs = ["desugar_globals_classes.zip"],
-    cmd = "$(JAVA) -Dcom.android.tools.r8.disableLambdaMethodAnnotations -jar $(location :global_synthetics_generator_deploy.jar) --min-api {} --classfile --output $@".format(min_sdk_version.DEX_DESUGAR),
+    cmd = """
+    $(JAVA) -Dcom.android.tools.r8.disableLambdaMethodAnnotations -jar $(location :global_synthetics_generator_deploy.jar) --min-api {} --classfile --output $@.raw.zip
+""".format(min_sdk_version.DEX_DESUGAR) + _SORT_ZIP_ENTRIES,
     toolchains = ["//tools/jdk:current_host_java_runtime"],
-    tools = [":global_synthetics_generator_deploy.jar"],
+    tools = [
+        ":global_synthetics_generator_deploy.jar",
+        "@bazel_tools//tools/zip:zipper",
+    ],
     visibility = ["//visibility:public"],
 )
 
