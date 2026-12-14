@@ -30,3 +30,5 @@ build:windows --define=protobuf_allow_msvc=true
 
 common --enable_platform_specific_config
 
+# Add mirrors for certain download URLs
+common --downloader_config=bazel_downloader.cfg
