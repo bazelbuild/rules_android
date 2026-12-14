@@ -434,7 +434,6 @@ def create_android_sdk_rules(
             "-XX:+TieredCompilation",
             "-XX:TieredStopAtLevel=1",
             # Consistent with what we use for desugar.
-            "-Xms8g",
             "-Xmx8g",
         ],
         main_class = "com.android.tools.r8.GenerateMainDexList",

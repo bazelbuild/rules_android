@@ -83,7 +83,6 @@ java_binary(
         # b/71513487
         "-XX:+TieredCompilation",
         "-XX:TieredStopAtLevel=1",
-        "-Xms8g",
         "-Xmx8g",
     ],
     main_class = "com.google.devtools.build.android.r8.Desugar",

@@ -28,6 +28,10 @@ _ANDROID_CONSTRAINT_MISSING_ERROR = (
 # TODO(b/283499746): Reduce singlejar memory if possible.
 _SINGLEJAR_MEMORY_FOR_DEPLOY_JAR_MB = 1600
 
+# Memory the local scheduler reserves for each java.run action. The JVM commits
+# heap on demand up to -Xmx, so this is an estimate of the usual need, not the cap.
+_JAVA_TOOL_MEMORY_MB = 1024
+
 def _segment_idx(path_segments):
     """Finds the index of the segment in the path that preceeds the source root.
 
@@ -464,8 +468,10 @@ def _run(
     execution_requirements = dict(execution_requirements)
 
     # Set reasonable max heap default. Required to prevent runaway memory usage.
-    # Can still be overridden by callers of this method.
-    jvm_flags = ["-Xms3G", "-Xmx3G", "-XX:+ExitOnOutOfMemoryError"] + jvm_flags
+    # Can still be overridden by callers of this method. There is no -Xms: an
+    # initial heap equal to -Xmx makes every JVM commit the full heap up front,
+    # which runs out of commit charge on Windows when several actions run in parallel.
+    jvm_flags = ["-Xmx3G", "-XX:+ExitOnOutOfMemoryError"] + jvm_flags
 
     # executable should be a File or a FilesToRunProvider
     jar = args.get("executable")
@@ -495,6 +501,9 @@ def _run(
         execution_requirements["supports-workers"] = "1"
         if supports_multiplex_workers:
             execution_requirements["supports-multiplex-workers"] = "1"
+
+    if "resource_set" not in args:
+        args["resource_set"] = _resource_set_for_java_tool
 
     ctx.actions.run(execution_requirements = execution_requirements, mnemonic = mnemonic, **args)
 
@@ -605,6 +614,10 @@ def _expand_to_jar_and_overridden_target(jar_and_owner):
 def _resource_set_for_deploy_jar(_os, _inputs_size):
     # parameters are unused but required by the resource_set API
     return {"memory": _SINGLEJAR_MEMORY_FOR_DEPLOY_JAR_MB, "cpu": 1}
+
+def _resource_set_for_java_tool(_os, _inputs_size):
+    # parameters are unused but required by the resource_set API
+    return {"memory": _JAVA_TOOL_MEMORY_MB, "cpu": 1}
 
 java = struct(
     compile = _compile,
