@@ -524,7 +524,8 @@ def _check_one_version(
         inputs = depset(),
         java_toolchain = None,
         one_version_enforcement_level = "OFF",
-        use_allowlist_for_tests = False):
+        use_allowlist_for_tests = False,
+        owner_overrides = None):
     """Runs a Java one version enforcement check.
 
     Args:
@@ -535,6 +536,9 @@ def _check_one_version(
         'OFF', 'WARNING' or 'ERROR'.
       use_allowlist_for_tests: Whether to use the allowlist for tests (for test rules and
         `testonly` binaries).
+      owner_overrides: Optional dict mapping File to Label. Additional jars to check, each
+        reported under the given Label instead of `jar.owner`. Keep this small: unlike `inputs`,
+        it is retained per action rather than shared between targets.
     Returns:
       A file containing the results of one version check.
     """
@@ -567,13 +571,22 @@ def _check_one_version(
         "--inputs",
         inputs,
         map_each = _expand_to_jar_and_target,
+        omit_if_empty = not owner_overrides,
     )
+    if owner_overrides:
+        args.add_all(
+            owner_overrides.items(),
+            map_each = _expand_to_jar_and_overridden_target,
+        )
 
     ctx.actions.run(
         executable = tool,
         arguments = [args],
         outputs = [output],
-        inputs = depset([allowlist], transitive = [inputs]),
+        inputs = depset(
+            [allowlist] + (owner_overrides.keys() if owner_overrides else []),
+            transitive = [inputs],
+        ),
         mnemonic = "JavaOneVersion",
         progress_message = "Checking for one-version violations in %{label}",
         toolchain = "@bazel_tools//tools/jdk:toolchain_type",
@@ -583,6 +596,10 @@ def _check_one_version(
 
 def _expand_to_jar_and_target(jar):
     return jar.path + "," + str(jar.owner)
+
+def _expand_to_jar_and_overridden_target(jar_and_owner):
+    jar, owner = jar_and_owner
+    return jar.path + "," + str(owner)
 
 def _resource_set_for_deploy_jar(_os, _inputs_size):
     # parameters are unused but required by the resource_set API

@@ -439,6 +439,7 @@ def _process_deploy_jar(ctx, validation_ctx, stamp_ctx, manifest_ctx, jvm_ctx, b
     filtered_deploy_jar, desugar_dict, library_r_jar_dict = None, {}, {}
     transitive_runtime_jars_for_archive = []
     binary_runtime_jars = []
+    one_version_owner_overrides = {}
     java_toolchain = common.get_java_toolchain(ctx)
 
     java_info = java_common.merge([jvm_ctx.java_info, stamp_ctx.java_info]) if stamp_ctx.java_info else jvm_ctx.java_info
@@ -453,11 +454,14 @@ def _process_deploy_jar(ctx, validation_ctx, stamp_ctx, manifest_ctx, jvm_ctx, b
     dex_archives = info.dex_archives_dict.get("".join(incremental_dexopts), depset()).to_list()
     if read_possibly_native_flag(ctx, "desugar_for_android"):
         desugared_jars = []
+        undesugared_runtime_jars = []
 
         # Only include the desugar globals in the deploy jar if this target will be optimized.
         # For non-optimized targets this gets merged in as a separate dex.
         if ctx.attr.proguard_specs:
-            desugared_jars.append(utils.only(get_android_toolchain(ctx).desugar_globals_jar.files.to_list()))
+            desugar_globals_jar = utils.only(get_android_toolchain(ctx).desugar_globals_jar.files.to_list())
+            desugared_jars.append(desugar_globals_jar)
+            undesugared_runtime_jars.append(desugar_globals_jar)
         desugar_dict = {d.jar: d.desugared_jar for d in dex_archives if d.desugared_jar}
 
         for jar in binary_runtime_jars:
@@ -492,9 +496,22 @@ def _process_deploy_jar(ctx, validation_ctx, stamp_ctx, manifest_ctx, jvm_ctx, b
         for jar in transitive_runtime_jars_for_archive:
             desugared_jars.append(desugar_dict.get(jar, jar))
 
+        # One-version reports each runtime jar under the owner of its desugared copy, so that rule
+        # labels (such as java_import targets) in one-version allowlists stay unchanged. Only the
+        # few jars whose own owner differs need an explicit override; the rest stay in a depset
+        # so that their command line entries are expanded lazily.
+        for jar in binary_runtime_jars + transitive_runtime_jars_for_archive:
+            desugared_jar = desugar_dict.get(jar)
+            if desugared_jar and desugared_jar.owner != jar.owner:
+                one_version_owner_overrides[jar] = desugared_jar.owner
+            else:
+                undesugared_runtime_jars.append(jar)
+
         runtime_jars = depset(desugared_jars)
+        one_version_runtime_jars = depset(undesugared_runtime_jars)
     else:
         runtime_jars = depset(binary_runtime_jars, transitive = [java_info.transitive_runtime_jars])
+        one_version_runtime_jars = runtime_jars
 
     deploy_jar = java.create_deploy_jar(
         ctx,
@@ -520,16 +537,15 @@ def _process_deploy_jar(ctx, validation_ctx, stamp_ctx, manifest_ctx, jvm_ctx, b
         )
         deploy_jar = filtered_deploy_jar
 
-    one_version_inputs = runtime_jars
+    one_version_inputs = one_version_runtime_jars
     neverlink_jars = getattr(java_info, "_transitive_neverlink_jars", None)
     if (neverlink_jars and
         ctx.fragments.java.one_version_enforcement_level != "OFF" and
         acls.in_android_binary_one_version_neverlink_rollout(str(ctx.label))):
         if desugar_dict or library_r_jar_dict:
-            # runtime_jars contains desugared copies of some jars instead of the jars themselves,
-            # and omits library R jars. Exclude both from neverlink_jars (keying by short_path so
-            # cross-configuration File objects for the same target are also deduplicated); exact
-            # duplicates of undesugared runtime jars are removed by the depset union.
+            # Exclude runtime jars (by short_path, so cross-configuration File objects for the
+            # same target are also deduplicated) and omitted library R jars from neverlink_jars;
+            # exact duplicates of remaining runtime jars are removed by the depset union.
             excluded_jar_paths = {jar.short_path: True for jar in desugar_dict}
             for jar in library_r_jar_dict:
                 excluded_jar_paths[jar.short_path] = True
@@ -538,7 +554,7 @@ def _process_deploy_jar(ctx, validation_ctx, stamp_ctx, manifest_ctx, jvm_ctx, b
                 for jar in neverlink_jars.to_list()
                 if jar.short_path not in excluded_jar_paths
             ])
-        one_version_inputs = depset(transitive = [runtime_jars, neverlink_jars])
+        one_version_inputs = depset(transitive = [one_version_runtime_jars, neverlink_jars])
 
     use_validation = acls.in_android_binary_one_version_validation_rollout(str(ctx.label))
     one_version_enforcement_output = java.check_one_version(
@@ -547,6 +563,7 @@ def _process_deploy_jar(ctx, validation_ctx, stamp_ctx, manifest_ctx, jvm_ctx, b
         java_toolchain = java_toolchain,
         one_version_enforcement_level = ctx.fragments.java.one_version_enforcement_level,
         use_allowlist_for_tests = ctx.attr.testonly if use_validation else False,
+        owner_overrides = one_version_owner_overrides,
     )
 
     return ProviderInfo(
