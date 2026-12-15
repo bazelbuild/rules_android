@@ -18,4 +18,5 @@ AAPT2_COMPAT_FLAGS = {
     "aapt2_othroughput_supported": False,
     "aapt2_xml_compression_fixed": False,
     "aapt2_generate_ref_by_name_maps_supported": False,
+    "aapt2_proto_output_supported": False,
 }

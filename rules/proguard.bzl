@@ -16,9 +16,9 @@
 load("//rules:visibility.bzl", "PROJECT_VISIBILITY")
 load("//rules/flags:flags.bzl", "read_possibly_native_flag")
 load("@rules_java//java/common:java_common.bzl", "java_common")
+load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:proguard_spec_info.bzl", "ProguardSpecInfo")
 load(":acls.bzl", "acls")
-load(":android_neverlink_aspect.bzl", "StarlarkAndroidNeverlinkInfo")
 load(":baseline_profiles.bzl", _baseline_profiles = "baseline_profiles")
 load(":common.bzl", "common")
 load(":java.bzl", "java")
@@ -459,8 +459,8 @@ def _apply_proguard(
     if read_possibly_native_flag(ctx, "desugar_for_android"):
         library_jar_list.append(ctx.file._desugared_java8_legacy_apis)
     deps = utils.get_primary_split(ctx, "deps")
-    neverlink_infos = utils.collect_providers(StarlarkAndroidNeverlinkInfo, deps)
-    library_jars = depset(library_jar_list, transitive = [info.transitive_neverlink_libraries for info in neverlink_infos])
+    java_infos = utils.collect_providers(JavaInfo, deps)
+    library_jars = depset(library_jar_list, transitive = [info._transitive_neverlink_jars for info in java_infos])
 
     optimize_resources = bool(resource_shrinker_log)
 

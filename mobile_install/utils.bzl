@@ -182,10 +182,14 @@ def dex(ctx, jar, out_dex_shards, deps = None, bootclasspath = None):
     java = java_runtime.java_executable_exec_path
 
     # Performance-related JVM flags for the desugar tool.
+    # Disables C2 optimizations to favor faster startup on one-shot Forge actions
+    # (matching _C1_ONLY_FLAGS in busybox.bzl).
     jvm_flags = BASE_JVMOPTS + [
         # b/71513487
         "-Xms8g",
         "-Xmx8g",
+        "-XX:+TieredCompilation",
+        "-XX:TieredStopAtLevel=1",
     ]
 
     launcher_args = ctx.actions.args()
@@ -351,10 +355,10 @@ def _extract_package_name(ctx, apk, package_name_output_file):
         progress_message = "MI Extracts the package name from %{input}",
     )
 
-def _get_extension_registry_class_jar(target):
-    class_jar = None
+def _get_extension_registry_info(target):
+    info = None
 
-    return class_jar
+    return info
 
 utils = struct(
     create_flag_file = create_flag_file,
@@ -364,7 +368,7 @@ utils = struct(
     extract_jar_resources = extract_jar_resources,
     extract_package_name = _extract_package_name,
     first = first,
-    get_extension_registry_class_jar = _get_extension_registry_class_jar,
+    get_extension_registry_info = _get_extension_registry_info,
     host_jvm_path = host_jvm_path,
     make_substitutions = make_substitutions,
     merge_dex_shards = merge_dex_shards,

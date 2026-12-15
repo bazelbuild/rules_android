@@ -26,7 +26,7 @@ import (
 )
 
 // AndroidStudioSync calls to the Studio deployer with splits.
-func AndroidStudioSync(ctx context.Context, deviceSerial, port, pkg string, splits []string, deployer, adbPath, jdk string, optimisticInstall bool, studioVerboseLog bool, userID int, useADBRoot bool) error {
+func AndroidStudioSync(ctx context.Context, deviceSerial, port, pkg string, splits []string, deployer, adbPath, jdk string, optimisticInstall bool, studioVerboseLog bool, maxDeltaPatchSizeMB int, userID int, useADBRoot bool) error {
 	args := []string{"-Dkotlinx.coroutines.debug=on", "-jar", deployer, "install", pkg}
 	if deviceSerial != "" {
 		args = append(args, fmt.Sprintf("--device=%s", deviceSerial))
@@ -40,6 +40,9 @@ func AndroidStudioSync(ctx context.Context, deviceSerial, port, pkg string, spli
 	}
 	if studioVerboseLog {
 		args = append(args, "--log-level=VERBOSE")
+	}
+	if maxDeltaPatchSizeMB > 0 {
+		args = append(args, fmt.Sprintf("--max-delta-patch-size-mb=%d", maxDeltaPatchSizeMB))
 	}
 	if adbPath != "" {
 		args = append(args, fmt.Sprintf("--adb=%s", adbPath))

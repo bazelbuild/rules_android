@@ -14,19 +14,24 @@
 
 package com.google.devtools.build.android.aapt2;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.MoreCollectors.onlyElement;
 import static com.google.common.truth.Truth.assertThat;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.Iterables;
 import com.google.common.io.MoreFiles;
 import com.google.common.io.RecursiveDeleteOption;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
+import com.google.devtools.build.android.AaptCommandBuilder;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
@@ -195,5 +200,161 @@ public class ResourceLinkerTest {
       zos.closeEntry();
     }
     return apk;
+  }
+
+  @Test
+  public void testLink_protoOutputSupported_linksBinaryAndProtoInSingleStep() throws Exception {
+    RecordingAapt2Executor aapt2 = new RecordingAapt2Executor();
+    Path protoApk = workingDir.resolve("bin." + ResourceLinker.PROTO_EXTENSION);
+
+    PackagedResources packaged =
+        ResourceLinker.create(AAPT2, executorService, workingDir)
+            .aapt2Executor(aapt2)
+            .aapt2CompatFlags(ImmutableMap.of("aapt2_proto_output_supported", "true"))
+            .dependencies(ImmutableList.of(StaticLibrary.from(ANDROID_JAR)))
+            .link(createCompiledResourcesWithManifest());
+
+    assertThat(aapt2.subcommands()).containsExactly("link");
+    List<String> link = aapt2.commands.get(0);
+    assertThat(flagValue(link, "--proto-output")).isEqualTo(protoApk.toString());
+    assertThat(link).doesNotContain("--proto-format");
+    assertThat(packaged.proto()).isEqualTo(protoApk);
+  }
+
+  @Test
+  public void testLink_protoOutputUnsupported_linksProtoAndConvertsToBinary() throws Exception {
+    RecordingAapt2Executor aapt2 = new RecordingAapt2Executor();
+
+    PackagedResources packaged =
+        ResourceLinker.create(AAPT2, executorService, workingDir)
+            .aapt2Executor(aapt2)
+            .aapt2CompatFlags(ImmutableMap.of("aapt2_proto_output_supported", "false"))
+            .dependencies(ImmutableList.of(StaticLibrary.from(ANDROID_JAR)))
+            .link(createCompiledResourcesWithManifest());
+
+    assertThat(aapt2.subcommands()).containsExactly("link", "convert").inOrder();
+    List<String> link = aapt2.commands.get(0);
+    assertThat(link).contains("--proto-format");
+    assertThat(link).doesNotContain("--proto-output");
+    assertThat(packaged.proto())
+        .isEqualTo(workingDir.resolve("bin." + ResourceLinker.PROTO_EXTENSION));
+  }
+
+  @Test
+  public void testLink_protoOutputSupported_outputAsProtoSkipsProtoOutput() throws Exception {
+    RecordingAapt2Executor aapt2 = new RecordingAapt2Executor();
+
+    PackagedResources packaged =
+        ResourceLinker.create(AAPT2, executorService, workingDir)
+            .aapt2Executor(aapt2)
+            .aapt2CompatFlags(ImmutableMap.of("aapt2_proto_output_supported", "true"))
+            .dependencies(ImmutableList.of(StaticLibrary.from(ANDROID_JAR)))
+            .outputAsProto(true)
+            .link(createCompiledResourcesWithManifest());
+
+    assertThat(aapt2.subcommands()).containsExactly("link");
+    List<String> link = aapt2.commands.get(0);
+    assertThat(link).contains("--proto-format");
+    assertThat(link).doesNotContain("--proto-output");
+    assertThat(packaged.apk()).isEqualTo(packaged.proto());
+  }
+
+  @Test
+  public void testLink_protoOutputSupported_multipleDensities_optimizesBothWithoutConvert()
+      throws Exception {
+    RecordingAapt2Executor aapt2 = new RecordingAapt2Executor();
+
+    PackagedResources packaged =
+        ResourceLinker.create(AAPT2, executorService, workingDir)
+            .aapt2Executor(aapt2)
+            .aapt2CompatFlags(ImmutableMap.of("aapt2_proto_output_supported", "true"))
+            .dependencies(ImmutableList.of(StaticLibrary.from(ANDROID_JAR)))
+            .filterToDensity(ImmutableList.of("hdpi", "xhdpi"))
+            .link(createCompiledResourcesWithManifest());
+
+    // The proto apk feeds resource_files.zip and, via resource shrinking, the final APK, so it must
+    // have unwanted densities stripped by `aapt2 optimize` just like the binary apk.
+    assertThat(aapt2.subcommands()).containsExactly("link", "optimize", "optimize");
+    Path protoApk = workingDir.resolve("bin." + ResourceLinker.PROTO_EXTENSION);
+    List<String> optimizeOfProto =
+        aapt2.commands.stream()
+            .filter(args -> args.get(1).equals("optimize"))
+            .filter(args -> Iterables.getLast(args).equals(protoApk.toString()))
+            .collect(onlyElement());
+    assertThat(flagValue(optimizeOfProto, "--target-densities")).isEqualTo("hdpi,xhdpi");
+    assertThat(packaged.proto())
+        .isEqualTo(workingDir.resolve("optimized." + ResourceLinker.PROTO_EXTENSION));
+    assertThat(packaged.apk()).isEqualTo(workingDir.resolve("recompressed.apk"));
+  }
+
+  @Test
+  public void testLink_protoOutputSupported_optimizeThroughput_skipsOptimize() throws Exception {
+    RecordingAapt2Executor aapt2 = new RecordingAapt2Executor();
+
+    PackagedResources packaged =
+        ResourceLinker.create(AAPT2, executorService, workingDir)
+            .aapt2Executor(aapt2)
+            .aapt2CompatFlags(ImmutableMap.of("aapt2_proto_output_supported", "true"))
+            .dependencies(ImmutableList.of(StaticLibrary.from(ANDROID_JAR)))
+            .filterToDensity(ImmutableList.of("hdpi", "xhdpi"))
+            .optimizeThroughput(true)
+            .link(createCompiledResourcesWithManifest());
+
+    assertThat(aapt2.subcommands()).containsExactly("link");
+    assertThat(packaged.apk()).isEqualTo(workingDir.resolve("bin.apk"));
+    assertThat(packaged.proto())
+        .isEqualTo(workingDir.resolve("bin." + ResourceLinker.PROTO_EXTENSION));
+  }
+
+  private CompiledResources createCompiledResourcesWithManifest() throws IOException {
+    Path manifest = tempDir.resolve("AndroidManifest.xml");
+    Files.writeString(manifest, "<manifest package=\"com.test.pkg\"/>");
+    return CompiledResources.from(createFakeCompiledResourcesZip(false), manifest);
+  }
+
+  private static String flagValue(List<String> command, String flag) {
+    int index = command.indexOf(flag);
+    assertThat(index).isAtLeast(0);
+    return command.get(index + 1);
+  }
+
+  /**
+   * Records aapt2 commands instead of running them, writing a minimal APK to each output path so
+   * that the linker can read the results.
+   */
+  private static final class RecordingAapt2Executor implements ResourceLinker.Aapt2Executor {
+    final List<List<String>> commands = new ArrayList<>();
+
+    @Override
+    public String execute(AaptCommandBuilder command, String action) throws IOException {
+      List<String> args = command.build();
+      commands.add(args);
+      for (String outputFlag : ImmutableList.of("-o", "--proto-output")) {
+        if (args.contains(outputFlag)) {
+          writeMinimalApk(Path.of(flagValue(args, outputFlag)));
+        }
+      }
+      return "";
+    }
+
+    /** Returns the aapt2 subcommand (e.g. "link") of each recorded command. */
+    ImmutableList<String> subcommands() {
+      return commands.stream().map(args -> args.get(1)).collect(toImmutableList());
+    }
+
+    /** Writes a zip containing the entries that {@link ProtoApk#readFrom} requires. */
+    private static void writeMinimalApk(Path path) throws IOException {
+      try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(path.toFile()))) {
+        for (String name : ImmutableList.of("AndroidManifest.xml", "resources.pb")) {
+          ZipEntry entry = new ZipEntry(name);
+          entry.setMethod(ZipEntry.STORED);
+          entry.setSize(0);
+          entry.setCompressedSize(0);
+          entry.setCrc(new CRC32().getValue());
+          zos.putNextEntry(entry);
+          zos.closeEntry();
+        }
+      }
+    }
   }
 }

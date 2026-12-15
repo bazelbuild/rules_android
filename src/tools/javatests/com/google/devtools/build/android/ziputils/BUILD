@@ -21,6 +21,7 @@ java_test(
     deps = [
         "//src/tools/java/com/google/devtools/build/android/ziputils:ziputils_lib",
         "@rules_android_maven//:com_google_code_findbugs_jsr305",
+        "@rules_android_maven//:com_google_errorprone_error_prone_annotations",
         "@rules_android_maven//:com_google_guava_guava",
         "@rules_android_maven//:com_google_truth_truth",
         "@rules_android_maven//:junit_junit",

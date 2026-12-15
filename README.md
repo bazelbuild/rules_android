@@ -5,8 +5,7 @@
 NOTE: This branch is a development preview of the Starlark implementation of
 Android rules for Bazel. This code is incomplete and may not function as-is.
 
-A recent version of Bazel (7.7+, 8.5+, Bazel 9+) is required. Due to the use of
-`flag_alias` in `MODULE.bazel`, Bazel 8.0.0 through 8.4.2 are not supported.
+A recent version of Bazel (8.6+, Bazel 9+) is required.
 
 This ruleset depends on [Protobuf](https://github.com/protocolbuffers/protobuf),
 which has a minimum C++ language level of 17 (as of Protobuf v30, ~2025 Q3).
@@ -36,7 +35,7 @@ Bzlmod is the recommended way to depend on these rules. Add the following to you
 Registry; pin a newer version if one is available.
 
 ```starlark
-bazel_dep(name = "rules_java", version = "9.0.3")
+bazel_dep(name = "rules_java", version = "10.0.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.1")
 
 bazel_dep(name = "rules_android", version = "0.7.3")

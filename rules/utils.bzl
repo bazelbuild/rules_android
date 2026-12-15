@@ -14,7 +14,6 @@
 """Utilities for the Android rules."""
 
 load("//providers:providers.bzl", "FailureInfo")
-load("//rules:bazel_compat.bzl", "supports_transitive_validation_override")
 load("//rules:visibility.bzl", "PROJECT_VISIBILITY")
 
 visibility(PROJECT_VISIBILITY)
@@ -365,10 +364,7 @@ def _collect_transitive_validations(ctx):
     Returns:
       A depset of transitive validation artifacts, or None when native propagation suffices.
     """
-
-    # TODO(b/580969965): Remove supports_transitive_validation_override() when
-    # Bazel 7 support is dropped in December.
-    if not supports_transitive_validation_override() or not _has_multi_split(ctx):
+    if not _has_multi_split(ctx):
         return None
     transitive = []
     for attr_name in dir(ctx.attr):

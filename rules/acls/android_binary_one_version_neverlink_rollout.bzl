@@ -11,14 +11,17 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Bazel version compatibility helpers."""
+"""Rollout list for passing transitive neverlink jars to one-version enforcement on android_binary."""
 
 load("//rules:visibility.bzl", "PROJECT_VISIBILITY")
-load("@bazel_features//private:util.bzl", "ge", "ge_same_major")
 
 visibility(PROJECT_VISIBILITY)
 
-# TODO(b/580969965): Delete once Bazel 7 support is dropped in December. Older
-# Bazel rejects _validation_transitive when rules_android is an external repo.
-def supports_transitive_validation_override():
-    return ge_same_major("8.6.0") or ge("9.0.0")
+# keep sorted
+ANDROID_BINARY_ONE_VERSION_NEVERLINK_ROLLOUT = [
+    "//:__subpackages__",
+]
+
+# keep sorted
+ANDROID_BINARY_ONE_VERSION_NEVERLINK_FALLBACK = [
+]

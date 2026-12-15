@@ -34,6 +34,11 @@ public enum NoWriteCollectors implements DependencyCollector {
   };
 
   @Override
+  public final boolean recordsDependencies() {
+    return false;
+  }
+
+  @Override
   @Nullable
   public final byte[] toByteArray() {
     return null;

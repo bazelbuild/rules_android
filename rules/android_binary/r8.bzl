@@ -15,7 +15,6 @@
 
 load("//providers:providers.bzl", "AndroidDexInfo", "AndroidOptimizationInfo", "AndroidPreDexJarInfo", "ProguardMappingInfo")
 load("//rules:acls.bzl", "acls")
-load("//rules:android_neverlink_aspect.bzl", "StarlarkAndroidNeverlinkInfo")
 load("//rules:common.bzl", "common")
 load("//rules:dex.bzl", _dex = "dex")
 load("//rules:java.bzl", "java")
@@ -36,6 +35,7 @@ load(
 load("//rules:visibility.bzl", "PROJECT_VISIBILITY")
 load("//rules/flags:flags.bzl", "read_possibly_native_flag", _flags = "flags")
 load("@rules_java//java/common:java_common.bzl", "java_common")
+load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 
 visibility(PROJECT_VISIBILITY)
 
@@ -151,11 +151,11 @@ def process_r8(ctx, validation_ctx, jvm_ctx, packaged_resources_ctx, build_info_
         else:
             fail("minSdkVersion must be an integer")
 
-    neverlink_infos = utils.collect_providers(
-        StarlarkAndroidNeverlinkInfo,
+    java_infos = utils.collect_providers(
+        JavaInfo,
         utils.get_primary_split(ctx, "deps"),
     )
-    neverlink_jars = depset(transitive = [info.transitive_neverlink_libraries for info in neverlink_infos])
+    neverlink_jars = depset(transitive = [info._transitive_neverlink_jars for info in java_infos])
 
     args = ctx.actions.args()
     args.add("--release")

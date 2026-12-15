@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 import org.junit.Rule;
 import org.junit.Test;
@@ -117,6 +118,37 @@ public class OutputConsumerTest {
             "recordDefaultMethods a/I 2",
             "assumeCompanionClass a/A a/I$-CC",
             "assumeCompanionClass a/L a/I$-CC");
+  }
+
+  @Test
+  public void noWriteCollectors_skipsClassFileDependencyScan() throws Exception {
+    // Non-class bytes would fail ASM ClassReader if OutputConsumer attempted to scan input or
+    // output classes for dependency metadata.
+    byte[] unparseableClassBytes = new byte[] {0x00, 0x01, 0x02};
+    byte[] resourceBytes = new byte[] {'o', 'k'};
+    Path input =
+        writeJar(
+            ImmutableMap.of("a/Input.class", unparseableClassBytes, "res/data.txt", resourceBytes));
+    DiagnosticsHandler handler =
+        new DiagnosticsHandler() {
+          @Override
+          public void error(Diagnostic error) {
+            throw new AssertionError(error.getDiagnosticMessage());
+          }
+        };
+
+    for (NoWriteCollectors collector : NoWriteCollectors.values()) {
+      Path output = temp.getRoot().toPath().resolve("out_" + collector.name() + ".jar");
+      OutputConsumer consumer = new OutputConsumer(output, collector, input);
+      accept(consumer, handler, "a/Output", unparseableClassBytes);
+      consumer.finished(handler);
+
+      try (ZipFile zip = new ZipFile(output.toFile())) {
+        assertThat(zip.getEntry("a/Output.class")).isNotNull();
+        assertThat(zip.getEntry("res/data.txt")).isNotNull();
+        assertThat(zip.getEntry(Desugar.DESUGAR_DEPS_FILENAME)).isNull();
+      }
+    }
   }
 
   private static void accept(

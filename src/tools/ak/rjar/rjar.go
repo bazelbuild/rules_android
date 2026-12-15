@@ -16,6 +16,7 @@
 package rjar
 
 import (
+	"archive/zip"
 	"bufio"
 	"flag"
 	"fmt"
@@ -38,12 +39,13 @@ var (
 		Init:  Init,
 		Run:   Run,
 		Desc:  desc,
-		Flags: []string{"rjava", "pkgs", "rjar", "jdk", "jartool", "target_label", "jvm_opts"},
+		Flags: []string{"rjava", "pkgs", "r_class_jars", "rjar", "jdk", "jartool", "target_label", "jvm_opts"},
 	}
 
 	// Variables to hold flag values.
 	rjava       string
 	pkgs        string
+	rClassJars  string
 	rjar        string
 	jdk         string
 	jartool     string
@@ -113,6 +115,7 @@ func Init() {
 	initOnce.Do(func() {
 		flag.StringVar(&rjava, "rjava", "", "Input R.java path")
 		flag.StringVar(&pkgs, "pkgs", "", "Packages file path")
+		flag.StringVar(&rClassJars, "r_class_jars", "", "Comma-separated R class jars whose R packages are added to the packages")
 		flag.StringVar(&rjar, "rjar", "", "Output R.jar path")
 		flag.StringVar(&jdk, "jdk", "", "Jdk path")
 		flag.StringVar(&jartool, "jartool", "", "Jartool path")
@@ -125,24 +128,52 @@ func desc() string {
 	return "rjar creates the R.jar"
 }
 
+type doWorkOptions struct {
+	rjava       string
+	pkgs        string
+	rClassJars  []string
+	rjar        string
+	jdk         string
+	jartool     string
+	targetLabel string
+	jvmOpts     string
+}
+
+func splitList(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ",")
+}
+
 // Run is the entry point for rjar. Will exit on error.
 func Run() {
-	if err := doWork(rjava, pkgs, rjar, jdk, jartool, targetLabel, jvmOpts); err != nil {
+	opts := doWorkOptions{
+		rjava:       rjava,
+		pkgs:        pkgs,
+		rClassJars:  splitList(rClassJars),
+		rjar:        rjar,
+		jdk:         jdk,
+		jartool:     jartool,
+		targetLabel: targetLabel,
+		jvmOpts:     jvmOpts,
+	}
+	if err := doWork(opts); err != nil {
 		log.Fatalf("Error creating R.jar: %v", err)
 	}
 }
 
-func doWork(rjava, pkgs, rjar, jdk, jartool string, targetLabel string, jvmOpts string) error {
-	f, err := os.Stat(rjava)
+func doWork(opts doWorkOptions) error {
+	f, err := os.Stat(opts.rjava)
 	if os.IsNotExist(err) || (err == nil && f.Size() == 0) {
 		// If we don't have an input r_java or have an empty r_java just write
 		// an empty jar apps might not define resources and in some cases (aar
 		// files) its not possible to know during analysis phase, so this action
 		// gets executed regardless.
-		return ziputils.EmptyZip(rjar)
+		return ziputils.EmptyZip(opts.rjar)
 	}
 	if err != nil {
-		return fmt.Errorf("os.Stat(%s) failed: %v", rjava, err)
+		return fmt.Errorf("os.Stat(%s) failed: %v", opts.rjava, err)
 	}
 
 	srcDir, err := ioutil.TempDir("", "rjar")
@@ -154,7 +185,7 @@ func doWork(rjava, pkgs, rjar, jdk, jartool string, targetLabel string, jvmOpts 
 	var parentPkg, subclassTmpl string
 	var srcs []string
 
-	filteredPkgs, err := getPkgs(pkgs)
+	filteredPkgs, err := getPkgs(opts.pkgs, opts.rClassJars)
 	if err != nil {
 		return err
 	}
@@ -178,7 +209,7 @@ func doWork(rjava, pkgs, rjar, jdk, jartool string, targetLabel string, jvmOpts 
 				return err
 			}
 			defer out.Close()
-			in, err := os.Open(rjava)
+			in, err := os.Open(opts.rjava)
 			if err != nil {
 				return err
 			}
@@ -214,15 +245,18 @@ func doWork(rjava, pkgs, rjar, jdk, jartool string, targetLabel string, jvmOpts 
 			fmt.Fprintf(out, subclassTmpl, pkg)
 		}
 	}
-	if _, err := os.Lstat(rjar); err == nil {
-		if err := os.Remove(rjar); err != nil {
+	if _, err := os.Lstat(opts.rjar); err == nil {
+		if err := os.Remove(opts.rjar); err != nil {
 			return err
 		}
 	}
-	if err = os.MkdirAll(filepath.Dir(rjar), 0777); err != nil {
+	if err = os.MkdirAll(filepath.Dir(opts.rjar), 0777); err != nil {
 		return err
 	}
-	return compileRJar(srcs, rjar, jdk, jartool, targetLabel, jvmOpts)
+	if len(srcs) == 0 {
+		return ziputils.EmptyZip(opts.rjar)
+	}
+	return compileRJar(srcs, opts.rjar, opts.jdk, opts.jartool, opts.targetLabel, opts.jvmOpts)
 }
 
 func compileRJar(srcs []string, rjar, jdk, jartool string, targetLabel string, jvmOpts string) error {
@@ -273,9 +307,23 @@ func compileRJar(srcs []string, rjar, jdk, jartool string, targetLabel string, j
 	return nil
 }
 
-func getPkgs(pkgs string) ([]string, error) {
+// getPkgs returns the packages listed in the pkgs file, followed by the packages of all R classes
+// in rClassJars.
+func getPkgs(pkgs string, rClassJars []string) ([]string, error) {
 	var filteredPkgs []string
 	seenPkgs := map[string]bool{}
+
+	addPkg := func(raw string) {
+		pkg := strings.TrimSpace(raw)
+		if strings.ContainsAny(pkg, "-$/") || pkg == "" {
+			return
+		}
+		if seenPkgs[pkg] {
+			return
+		}
+		filteredPkgs = append(filteredPkgs, pkg)
+		seenPkgs[pkg] = true
+	}
 
 	f, err := os.Open(pkgs)
 	if err != nil {
@@ -285,20 +333,42 @@ func getPkgs(pkgs string) ([]string, error) {
 
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
-		pkg := strings.TrimSpace(scanner.Text())
-		if strings.ContainsAny(pkg, "-$/") || pkg == "" {
-			continue
-		}
-		if seenPkgs[pkg] {
-			continue
-		}
-		filteredPkgs = append(filteredPkgs, pkg)
-		seenPkgs[pkg] = true
+		addPkg(scanner.Text())
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
+
+	for _, jar := range rClassJars {
+		jar = strings.TrimSpace(jar)
+		if jar == "" {
+			continue
+		}
+		jarPkgs, err := rClassPkgs(jar)
+		if err != nil {
+			return nil, err
+		}
+		for _, pkg := range jarPkgs {
+			addPkg(pkg)
+		}
+	}
 	return filteredPkgs, nil
+}
+
+// rClassPkgs returns the package of every R class in the jar.
+func rClassPkgs(jar string) ([]string, error) {
+	r, err := zip.OpenReader(jar)
+	if err != nil {
+		return nil, fmt.Errorf("opening R class jar %s: %w", jar, err)
+	}
+	defer r.Close()
+	var pkgs []string
+	for _, f := range r.File {
+		if dir, ok := strings.CutSuffix(f.Name, "/R.class"); ok {
+			pkgs = append(pkgs, strings.ReplaceAll(dir, "/", "."))
+		}
+	}
+	return pkgs, nil
 }
 
 func hasInvalid(parts []string) bool {

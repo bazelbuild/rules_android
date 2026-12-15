@@ -58,6 +58,7 @@ def _desugar(
     input_file_deps = [input]
     if library_desugaring:
         args.add("--emit_dependency_metadata_as_needed")
+        args.add("--desugar_deps_format", "json")
         if read_possibly_native_flag(ctx, "desugar_java8_libs"):
             args.add("--desugar_supported_core_libs")
 

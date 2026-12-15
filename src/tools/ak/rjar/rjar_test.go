@@ -45,9 +45,15 @@ func TestCreateRJar(t *testing.T) {
 	inJava := dataPath("R.java")
 	pkgs := dataPath("pkgs.txt")
 	targetLabel := "//test:test"
-	jvmOpts := ""
 
-	if err := doWork(inJava, pkgs, out, *javaPath, jarDexer, targetLabel, jvmOpts); err != nil {
+	if err := doWork(doWorkOptions{
+		rjava:       inJava,
+		pkgs:        pkgs,
+		rjar:        out,
+		jdk:         *javaPath,
+		jartool:     jarDexer,
+		targetLabel: targetLabel,
+	}); err != nil {
 		t.Fatalf("Error creating R.jar: %v", err)
 	}
 
@@ -66,6 +72,63 @@ func TestCreateRJar(t *testing.T) {
 		}
 		if zipContains(z, filepath.Join("com/google/android/package/test", class)) {
 			t.Errorf("R.jar contains %s", filepath.Join("com/google/android/package/test", class))
+		}
+	}
+}
+
+func TestCreateRJarWithRClassJars(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	// A binary R class jar with a package missing from pkgs.txt, one already in it, and a
+	// non-R class entry.
+	rClassJar := filepath.Join(tmpDir, "app_final_resources.jar")
+	jf, err := os.Create(rClassJar)
+	if err != nil {
+		t.Fatalf("Error creating R class jar: %v", err)
+	}
+	zw := zip.NewWriter(jf)
+	for _, name := range []string{
+		"META-INF/MANIFEST.MF",
+		"com/example/manifestonly/R.class",
+		"com/example/manifestonly/R$string.class",
+		"android/support/v7/R.class",
+	} {
+		if _, err := zw.Create(name); err != nil {
+			t.Fatalf("Error adding %s to R class jar: %v", name, err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("Error closing R class jar: %v", err)
+	}
+	if err := jf.Close(); err != nil {
+		t.Fatalf("Error closing R class jar file: %v", err)
+	}
+
+	out := filepath.Join(tmpDir, "R.jar")
+	jarDexer := path.Join(os.Getenv("TEST_SRCDIR"), "remote_java_tools_for_rules_android/java_tools/JavaBuilder_deploy.jar")
+	if err := doWork(doWorkOptions{
+		rjava:       dataPath("R.java"),
+		pkgs:        dataPath("pkgs.txt"),
+		rClassJars:  []string{rClassJar, ""},
+		rjar:        out,
+		jdk:         *javaPath,
+		jartool:     jarDexer,
+		targetLabel: "//test:test",
+	}); err != nil {
+		t.Fatalf("Error creating R.jar with R class jars: %v", err)
+	}
+
+	z, err := zip.OpenReader(out)
+	if err != nil {
+		t.Fatalf("Error opening output jar: %v", err)
+	}
+	defer z.Close()
+
+	for _, class := range expectedClasses {
+		for _, dir := range []string{"com/example/manifestonly", "android/support/v7", "com/google/android/samples/skeletonapp"} {
+			if !zipContains(z, filepath.Join(dir, class)) {
+				t.Errorf("R.jar does not contain %s", filepath.Join(dir, class))
+			}
 		}
 	}
 }

@@ -158,6 +158,8 @@ public class ResourceLinker {
 
   private String customPackage;
   private Optional<Integer> packageId = Optional.empty();
+  // True when the primary output APK itself should be in proto format (e.g. for App Bundles /
+  // .aab).
   private boolean outputAsProto;
 
   private Revision buildToolsVersion;
@@ -173,6 +175,15 @@ public class ResourceLinker {
   private String featureFlags = "";
   private boolean optimizeThroughput = false;
   private boolean hasResourcesOutput = true;
+
+  /** Executes an aapt2 command, returning its output. */
+  @VisibleForTesting
+  @FunctionalInterface
+  interface Aapt2Executor {
+    String execute(AaptCommandBuilder command, String action) throws IOException;
+  }
+
+  private Aapt2Executor aapt2Executor = AaptCommandBuilder::execute;
 
   private ResourceLinker(
       Path aapt2, ListeningExecutorService executorService, Path workingDirectory) {
@@ -261,6 +272,10 @@ public class ResourceLinker {
     return this;
   }
 
+  private boolean isProtoOutputSupported() {
+    return getCompatFlag("aapt2_proto_output_supported");
+  }
+
   @CanIgnoreReturnValue
   public ResourceLinker resourceApks(List<StaticLibrary> resourceApks) {
     this.resourceApks = resourceApks;
@@ -301,7 +316,7 @@ public class ResourceLinker {
           StaticLibrary.toPathStrings(resourceApks);
       Preconditions.checkArgument(
           linkAgainst.size() == 1, "linkAgainst must have exactly one element");
-      logger.finer(
+      AaptCommandBuilder staticLinkCommand =
           new AaptCommandBuilder(aapt2)
               .forBuildToolsVersion(buildToolsVersion)
               .forVariantType(VariantTypeImpl.LIBRARY)
@@ -330,8 +345,10 @@ public class ResourceLinker {
               .thenAdd("--override-styles-instead-of-overlaying")
               .add("-o", outPath)
               .add("--java", javaSourceDirectory)
-              .add("--output-text-symbols", rTxt)
-              .execute(String.format("Statically linking %s", compiled)));
+              .add("--output-text-symbols", rTxt);
+      logger.finer(
+          aapt2Executor.execute(
+              staticLinkCommand, String.format("Statically linking %s", compiled)));
       profiler.recordEndOf("linkstatic");
       profiler.startTask("sourcejar");
       AndroidResourceOutputs.createSrcJar(javaSourceDirectory, sourceJar, /* staticIds= */ true);
@@ -456,7 +473,8 @@ public class ResourceLinker {
       Path mainDexProguard,
       Path javaSourceDirectory,
       @Nullable Path resourceIds,
-      boolean asProto)
+      boolean asProto,
+      @Nullable Path protoOutputPath)
       throws IOException {
     Predicate<DirectoryEntry> flatFileShouldKeep =
         generatePseudoLocale && resourceConfigs.stream().anyMatch(PSEUDO_LOCALE_FILTERS::contains)
@@ -464,7 +482,7 @@ public class ResourceLinker {
             : USE_DEFAULT;
     profiler.startTask("fulllink");
     final Path linked = workingDirectory.resolve(asProto ? ("bin." + PROTO_EXTENSION) : "bin.apk");
-    logger.fine(
+    AaptCommandBuilder linkCommand =
         new AaptCommandBuilder(aapt2)
             .forBuildToolsVersion(buildToolsVersion)
             .forVariantType(VariantTypeImpl.BASE_APK)
@@ -486,6 +504,8 @@ public class ResourceLinker {
             .thenAdd("--override-styles-instead-of-overlaying")
             .when(asProto)
             .thenAdd("--proto-format")
+            .when(protoOutputPath != null)
+            .thenAdd("--proto-output", protoOutputPath)
             .when(debug)
             .thenAdd("--debug-mode")
             .add("--custom-package", customPackage)
@@ -524,8 +544,9 @@ public class ResourceLinker {
             .when(conditionalKeepRules)
             .thenAdd("--proguard-conditional-keep-rules")
             .add("-o", linked)
-            .add("--feature-flags", featureFlags)
-            .execute(String.format("Linking %s", compiled.getManifest())));
+            .add("--feature-flags", featureFlags);
+    logger.fine(
+        aapt2Executor.execute(linkCommand, String.format("Linking %s", compiled.getManifest())));
     profiler.recordEndOf("fulllink");
     if (!optimizeThroughput) {
       Path optimized = optimize(compiled, linked, asProto);
@@ -728,7 +749,7 @@ public class ResourceLinker {
     profiler.startTask("optimize");
     final Path optimized =
         workingDirectory.resolve(isProto ? ("optimized." + PROTO_EXTENSION) : "optimized.apk");
-    logger.fine(
+    AaptCommandBuilder optimizeCommand =
         new AaptCommandBuilder(aapt2)
             .forBuildToolsVersion(buildToolsVersion)
             .forVariantType(VariantTypeImpl.BASE_APK)
@@ -741,8 +762,10 @@ public class ResourceLinker {
             .when(densities.size() >= 2)
             .thenAdd("--target-densities", densities.stream().collect(Collectors.joining(",")))
             .add("-o", optimized)
-            .add(apk.toString())
-            .execute(String.format("Optimizing %s", compiled.getManifest())));
+            .add(apk.toString());
+    logger.fine(
+        aapt2Executor.execute(
+            optimizeCommand, String.format("Optimizing %s", compiled.getManifest())));
     profiler.recordEndOf("optimize");
     return optimized;
   }
@@ -760,6 +783,40 @@ public class ResourceLinker {
       Preconditions.checkState(
           hasResourcesOutput || (!conditionalKeepRules && !outputAsProto),
           "Cannot construct proto apk when resource_files.zip is unavailable.");
+
+      if (isProtoOutputSupported()
+          && !outputAsProto
+          && (hasResourcesOutput || conditionalKeepRules)) {
+        Path protoApkPath = workingDirectory.resolve("bin." + PROTO_EXTENSION);
+        Path apkPath =
+            linkApk(
+                compiled,
+                rTxt,
+                proguardConfig,
+                mainDexProguard,
+                javaSourceDirectory,
+                resourceIds,
+                /* asProto= */ false,
+                protoApkPath);
+        // linkApk() only optimizes the primary (binary) output, so the proto apk, which feeds
+        // resource_files.zip and resource shrinking, must be optimized separately.
+        if (!optimizeThroughput) {
+          protoApkPath = optimize(compiled, protoApkPath, /* isProto= */ true);
+        }
+        try (ProtoApk protoApk = ProtoApk.readFrom(protoApkPath)) {
+          return PackagedResources.of(
+              apkPath,
+              protoApk.asApkPath(),
+              rTxt,
+              proguardConfig,
+              mainDexProguard,
+              javaSourceDirectory,
+              resourceIds,
+              extractAttributes(compiled),
+              extractPackages(compiled));
+        }
+      }
+
       boolean linkAsProto = hasResourcesOutput || outputAsProto || conditionalKeepRules;
       Path apkPath =
           linkApk(
@@ -769,7 +826,8 @@ public class ResourceLinker {
               mainDexProguard,
               javaSourceDirectory,
               resourceIds,
-              linkAsProto);
+              linkAsProto,
+              /* protoOutputPath= */ null);
       if (linkAsProto) {
         try (ProtoApk protoApk = ProtoApk.readFrom(apkPath)) {
           return PackagedResources.of(
@@ -810,7 +868,7 @@ public class ResourceLinker {
               .resolve(replaceExtension(protoApkPath.getFileName().toString(), "working"));
       Files.createDirectories(working);
       final Path apk = working.resolve("binary.apk");
-      logger.fine(
+      AaptCommandBuilder convertCommand =
           new AaptCommandBuilder(aapt2)
               .forBuildToolsVersion(buildToolsVersion)
               .forVariantType(VariantTypeImpl.BASE_APK)
@@ -820,8 +878,9 @@ public class ResourceLinker {
               .when(Objects.equals(logger.getLevel(), Level.FINE))
               .thenAdd("-v")
               .add("-o", apk.toString())
-              .add(protoApk.asApkPath().toString())
-              .execute(String.format("Converting %s", protoApkPath)));
+              .add(protoApk.asApkPath().toString());
+      logger.fine(
+          aapt2Executor.execute(convertCommand, String.format("Converting %s", protoApkPath)));
       return copyAndFixCompression(apk, working);
     } catch (IOException e) {
       throw new LinkError(e);
@@ -850,6 +909,14 @@ public class ResourceLinker {
   @CanIgnoreReturnValue
   public ResourceLinker aapt2CompatFlags(Map<String, String> aapt2CompatFlags) {
     this.aapt2CompatFlags = aapt2CompatFlags;
+    return this;
+  }
+
+  /** Overrides how aapt2 commands are executed, e.g. to inspect them in tests. */
+  @VisibleForTesting
+  @CanIgnoreReturnValue
+  ResourceLinker aapt2Executor(Aapt2Executor aapt2Executor) {
+    this.aapt2Executor = aapt2Executor;
     return this;
   }
 

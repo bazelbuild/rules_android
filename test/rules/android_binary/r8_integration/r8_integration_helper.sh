@@ -77,7 +77,7 @@ function create_workspace() {
   cat > MODULE.bazel <<EOF
 module(name = "r8_integration_test")
 
-bazel_dep(name = "rules_java", version = "9.3.0")
+bazel_dep(name = "rules_java", version = "10.0.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.1")
 bazel_dep(name = "rules_android", version = "0.7.1")
 
