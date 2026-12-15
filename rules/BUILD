@@ -27,7 +27,6 @@ bzl_library(
     srcs = [
         "aapt.bzl",
         "acls.bzl",
-        "android_neverlink_aspect.bzl",
         "apk_packaging.bzl",
         "attrs.bzl",
         "bundletool.bzl",

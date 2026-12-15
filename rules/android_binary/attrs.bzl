@@ -14,7 +14,6 @@
 """Attributes."""
 
 load("//providers:providers.bzl", "StarlarkApkInfo")
-load("//rules:android_neverlink_aspect.bzl", "android_neverlink_aspect")
 load("//rules:android_split_transition.bzl", "android_split_transition", "android_transition")
 load(
     "//rules:attrs.bzl",
@@ -55,7 +54,6 @@ DEPS_PROVIDERS = [
 
 DEPS_ASPECTS = [
     dex_desugar_aspect,
-    android_neverlink_aspect,
 ]
 
 ATTRS = _attrs.replace(
