@@ -280,33 +280,37 @@ genrule(
     tools = ["//src/tools/java/com/google/devtools/build/android/r8:desugar"],
 )
 
-# TODO(b/576977305): Also test the json format once rules_java is updated to a
-# version with a singlejar that supports it.
-sh_test(
-    name = "desugar_integration_test",
-    size = "medium",
-    srcs = ["desugar_singlejar_integration_test.sh"],
-    args = [
-        "$(rootpath //src/tools/java/com/google/devtools/build/android/r8:desugar)",
-        "$(rootpath @bazel_tools//tools/jdk:singlejar)",
-        "$(rootpath //tools/android:bootclasspath)",
-        "$(rootpath :testdata_basic)",
-        "$(rootpath :testdata_basic_interfaces)",
-        "$(rootpath :testdata_basic_classes)",
-        "$(rootpath :testdata_basic_just_k)",
-        "$(rootpath :testdata_basic_missing_interface)",
-        "$(rootpath //tools/android:unzip)",
+[
+    sh_test(
+        name = "desugar_integration_test_%s" % format,
+        size = "medium",
+        srcs = ["desugar_singlejar_integration_test.sh"],
+        args = [
+            "$(rootpath //src/tools/java/com/google/devtools/build/android/r8:desugar)",
+            "$(rootpath @bazel_tools//tools/jdk:singlejar)",
+            "$(rootpath //tools/android:bootclasspath)",
+            "$(rootpath :testdata_basic)",
+            "$(rootpath :testdata_basic_interfaces)",
+            "$(rootpath :testdata_basic_classes)",
+            "$(rootpath :testdata_basic_just_k)",
+            "$(rootpath :testdata_basic_missing_interface)",
+            "$(rootpath //tools/android:unzip)",
+            format,
+        ],
+        data = [
+            ":testdata_basic",
+            ":testdata_basic_classes",
+            ":testdata_basic_interfaces",
+            ":testdata_basic_just_k",
+            ":testdata_basic_missing_interface",
+            "//src/tools/java/com/google/devtools/build/android/r8:desugar",
+            "//tools/android:bootclasspath",
+            "//tools/android:unzip",
+            "@bazel_tools//tools/jdk:singlejar",
+        ],
+    )
+    for format in [
         "proto",
-    ],
-    data = [
-        ":testdata_basic",
-        ":testdata_basic_classes",
-        ":testdata_basic_interfaces",
-        ":testdata_basic_just_k",
-        ":testdata_basic_missing_interface",
-        "//src/tools/java/com/google/devtools/build/android/r8:desugar",
-        "//tools/android:bootclasspath",
-        "//tools/android:unzip",
-        "@bazel_tools//tools/jdk:singlejar",
-    ],
-)
+        "json",
+    ]
+]

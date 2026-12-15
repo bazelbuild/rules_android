@@ -409,6 +409,7 @@ def _singlejar(
         args.add("--build_target", build_target)
     if check_desugar_deps:
         args.add("--check_desugar_deps")
+        args.add("--desugar_deps_format", "json")
     if deploy_manifest_lines:
         args.add_all("--deploy_manifest_lines", deploy_manifest_lines)
     if include_prefixes:
