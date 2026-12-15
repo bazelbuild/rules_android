@@ -40,6 +40,7 @@ def process(
         key_rotation_min_sdk = None,
         zipalign_alignment = 4,
         apk = None,
+        r_class_jars = [],
         sibling = None):
     """Processes the data in the mi and return data to pass up the graph.
 
@@ -59,6 +60,7 @@ def process(
       debug_signing_lineage_file: File containing the signing lineage.
       key_rotation_min_sdk: String of the minimum API level to rotate signing keys for.
       apk: The generated apk for the app.
+      r_class_jars: The binary's R class jars, used to find every package that needs an R class.
       sibling: The path to the launcher file.
 
     Returns:
@@ -93,6 +95,7 @@ def process(
         package,
         android_resources_info.transitive_packages,
         sibling,
+        r_class_jars = r_class_jars,
     )
 
     if not debug_signing_keys:

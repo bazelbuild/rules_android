@@ -56,7 +56,7 @@ fi
         progress_message = "MI R.java %{output}",
     )
 
-def _make_r_jar(ctx, r_java, packages, out_r_jar):
+def _make_r_jar(ctx, r_java, packages, out_r_jar, r_class_jars = []):
     """Makes an R.jar containing all the Rs for the app."""
 
     # TODO(djwhang): Create an intermediary action that creates the remaining
@@ -80,6 +80,11 @@ def _make_r_jar(ctx, r_java, packages, out_r_jar):
     rjar_args.add("--jartool", utils.first(ctx.attr._jar_tool[DefaultInfo].files.to_list()).path)
     rjar_args.add("--rjava", r_java.path)
     rjar_args.add("--pkgs", r_packages.path)
+
+    # Analysis-time packages miss libraries whose R package is only declared in their
+    # AndroidManifest.xml (resources outside a java root, without custom_package). The binary's R
+    # class jars contain an R class for every package, so rjar adds their packages too.
+    rjar_args.add_joined("--r_class_jars", r_class_jars, join_with = ",", omit_if_empty = True)
     rjar_args.add("--rjar", out_r_jar.path)
     rjar_args.add("--target_label", str(ctx.label))
     rjar_args.add_joined("--jvm_opts", java_toolchain.jvm_opt, join_with = " ")
@@ -89,13 +94,13 @@ def _make_r_jar(ctx, r_java, packages, out_r_jar):
         executable = ctx.executable._android_kit,
         arguments = [rjar_args],
         tools = ctx.attr._jar_tool[DefaultInfo].files,
-        inputs = depset([r_packages, r_java], transitive = [java_runtime.files]),
+        inputs = depset([r_packages, r_java] + r_class_jars, transitive = [java_runtime.files]),
         outputs = [out_r_jar],
         mnemonic = "RJar",
         progress_message = "MI RJar %{output}",
     )
 
-def make_r(ctx, r_java_zip, main_package, packages, sibling):
+def make_r(ctx, r_java_zip, main_package, packages, sibling, r_class_jars = []):
     """Creates all the Rs for the app then compiles, Jar and Dex it.
 
     Args:
@@ -104,6 +109,7 @@ def make_r(ctx, r_java_zip, main_package, packages, sibling):
       main_package: A string representing the package of the main target.
       packages: The list of packages in the app that need Rs.
       sibling: The file used as the relative location for any new files created.
+      r_class_jars: The binary's R class jars, used to find packages missing from `packages`.
 
     Returns:
       The R.java as a Dex file.
@@ -113,7 +119,7 @@ def make_r(ctx, r_java_zip, main_package, packages, sibling):
     _make_r_java(ctx, r_java_zip, main_r_java, r_java)
 
     r_jar = utils.isolated_declare_file(ctx, "R.jar", sibling = r_java)
-    _make_r_jar(ctx, r_java, packages, r_jar)
+    _make_r_jar(ctx, r_java, packages, r_jar, r_class_jars = r_class_jars)
 
     # To ensure R.zip is at the beginning of all the dex_shards,which ranges
     # between 01-16, the R.zip is named as 00.zip

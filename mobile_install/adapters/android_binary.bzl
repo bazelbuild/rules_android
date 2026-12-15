@@ -23,10 +23,11 @@ load(
     "MIPlatformInfo",
     "providers",
 )
-load("//mobile_install:transform.bzl", "dex", "filter_jars")
+load("//mobile_install:transform.bzl", "dex")
 load("//mobile_install:utils.bzl", "utils")
 load("//providers:providers.bzl", "AndroidBinaryNativeLibsInfo", "AndroidBuildStampInfo", "AndroidIdeInfo")
 load("//rules:desugar.bzl", _desugar = "desugar")
+load("//rules:utils.bzl", "get_android_toolchain")
 load("//rules:visibility.bzl", "PROJECT_VISIBILITY")
 load("//rules/flags:flags.bzl", "flags")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
@@ -69,7 +70,8 @@ def extract(target, ctx):
     Returns:
       Input for process method
     """
-    extension_registry_class_jar = utils.get_extension_registry_class_jar(target)
+    extension_registry_info = utils.get_extension_registry_info(target)
+    extension_registry_class_jar = extension_registry_info.class_jar if extension_registry_info else None
     build_stamp_java_info = target[AndroidBuildStampInfo].java_info if AndroidBuildStampInfo in target else None
 
     java_package = target[AndroidIdeInfo].java_package
@@ -77,6 +79,53 @@ def extract(target, ctx):
         fail("Unable to infer Java package for %s. Try setting `custom_package` if it does not live under a java/ or javatests/ package." % str(target))
 
     deps = get_primary_deps(ctx)
+    bootclasspath = _desugar.get_boot_classpath(target, ctx)
+
+    resource_class_jar = target[AndroidIdeInfo].resource_jar.class_jar if target[AndroidIdeInfo].resource_jar else None
+
+    # Collect the binary's R class jars. They are not dexed (mobile-install generates its own
+    # R.dex in 00.zip), but rjar reads their */R.class entries to recover any R packages that
+    # could not be resolved at analysis time.
+    r_class_jars = [
+        jar
+        for jar in target[JavaInfo].runtime_output_jars
+        if jar == resource_class_jar or
+           jar.path.endswith(ctx.label.name + "_resources.jar") or
+           jar.path.endswith(ctx.label.name + "_final_resources.jar")
+    ]
+    if resource_class_jar and resource_class_jar not in r_class_jars:
+        r_class_jars.append(resource_class_jar)
+
+    # Filter out the binary's R class jars and the proto extension registry jar (desugared below
+    # against its proto-only classpath).
+    excluded_jars = r_class_jars + ([extension_registry_class_jar] if extension_registry_class_jar else [])
+    binary_jars = [jar for jar in target[JavaInfo].runtime_output_jars if jar not in excluded_jars]
+
+    dex_shards = dex(
+        ctx,
+        binary_jars,
+        get_desugar_classpath(target[JavaInfo]),
+        bootclasspath = bootclasspath,
+    )
+    if extension_registry_class_jar:
+        toolchain = get_android_toolchain(ctx)
+        proto_classpath_depsets = [extension_registry_info.inputs]
+        proto_deps = getattr(toolchain, "proto_extension_registry_deps", None)
+        if proto_deps:
+            proto_classpath_depsets.append(proto_deps.files)
+        dex_shards += dex(
+            ctx,
+            [extension_registry_class_jar],
+            depset(transitive = proto_classpath_depsets),
+            bootclasspath = bootclasspath,
+        )
+    if build_stamp_java_info:
+        dex_shards += dex(
+            ctx,
+            build_stamp_java_info.runtime_output_jars,
+            get_desugar_classpath(build_stamp_java_info),
+            bootclasspath = bootclasspath,
+        )
 
     return dict(
         debug_key = utils.only(ctx.rule.files.debug_key, allow_empty = True),
@@ -89,25 +138,10 @@ def extract(target, ctx):
         package = java_package,
         resource_apk = target[AndroidIdeInfo].resource_apk,
         resource_src_jar = target[AndroidIdeInfo].resource_jar.source_jar,  # This is the R with real ids.
+        r_class_jars = r_class_jars,
         aar_native_libs = target[AndroidBinaryNativeLibsInfo].transitive_native_libs_by_cpu_architecture,
         android_dex_info = providers.make_mi_android_dex_info(
-            dex_shards = dex(
-                ctx,
-                filter_jars(
-                    ctx.label.name + "_resources.jar",
-                    target[JavaInfo].runtime_output_jars,
-                ) +
-                (
-                    [
-                        extension_registry_class_jar,
-                    ] if extension_registry_class_jar else []
-                ) +
-                (
-                    build_stamp_java_info.runtime_output_jars if build_stamp_java_info else []
-                ),
-                get_desugar_classpath(target[JavaInfo]),
-                bootclasspath = _desugar.get_boot_classpath(target, ctx),
-            ),
+            dex_shards = dex_shards,
             deps = providers.collect(MIAndroidDexInfo, deps),
         ),
         # TODO(djwhang): It wasteful to collect packages in
