@@ -231,11 +231,14 @@ def _process_jvm(ctx, db_ctx, packaged_resources_ctx, proto_ctx, stamp_ctx, **_u
     )
     java_info = add_constraints(java_info, constraints = ["android"])
 
-    java_infos = [packaged_resources_ctx.r_java]
-    if proto_ctx.java_info:
-        java_infos.append(proto_ctx.java_info)
-    java_infos.append(java_info)
-    java_info = java_common.merge(java_infos)
+    exported_java_info = java_common.merge([packaged_resources_ctx.r_java, java_info])
+
+    # Do not export the generated proto extension registry in the returned JavaInfo: each binary
+    # generates its own BlazeGeneratedExtensionRegistryLiteLoader, so leaking it to downstream
+    # deps causes duplicate-class collisions in binaries that depend on this android_binary.
+    java_info = (
+        java_common.merge([packaged_resources_ctx.r_java, proto_ctx.java_info, java_info]) if proto_ctx.java_info else exported_java_info
+    )
     output_groups = dict(
         _direct_source_jars = java_info.source_jars,
         _source_jars = java_info.transitive_source_jars,
@@ -245,7 +248,7 @@ def _process_jvm(ctx, db_ctx, packaged_resources_ctx, proto_ctx, stamp_ctx, **_u
         name = "jvm_ctx",
         value = struct(
             java_info = java_info,
-            providers = [java_info],
+            providers = [exported_java_info],
             output_groups = output_groups,
         ),
     )
