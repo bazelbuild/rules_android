@@ -23,10 +23,20 @@ import java.util.Collections;
 import java.util.HashSet;
 
 /**
- * Helper to track how many unique field and method references we've seen in a given set of .dex
- * files.
+ * Helper to track how many unique field, method, and type references we've seen in a given set of
+ * .dex files.
  */
 class DexLimitTracker {
+
+  /**
+   * Maximum number of type IDs allowed in a single DEX file.
+   *
+   * <p>Some Android 7.0 and 7.1 (API levels 24 and 25) devices have a dex2oat bug that crashes if
+   * the number of type IDs in a DEX file exceeds 32,768 (see b/542922150). Capped unconditionally
+   * because the target's actual minSdkVersion is not currently passed to DexFileSplitter or
+   * DexFileMerger.
+   */
+  static final int MAX_TYPE_IDS_PER_DEX = 32768;
 
   /**
    * Upper bound for initial HashSet capacity. Avoids repeated resizing and rehashing cycles (from
@@ -70,13 +80,20 @@ class DexLimitTracker {
   private final HashSet<String> methodsSeen;
   private final HashSet<String> typesSeen;
   private final int maxNumberOfIdxPerDex;
+  private final int maxNumberOfTypeIdxPerDex;
 
   public DexLimitTracker(int maxNumberOfIdxPerDex) {
+    this(maxNumberOfIdxPerDex, Math.min(maxNumberOfIdxPerDex, MAX_TYPE_IDS_PER_DEX));
+  }
+
+  public DexLimitTracker(int maxNumberOfIdxPerDex, int maxNumberOfTypeIdxPerDex) {
     this.maxNumberOfIdxPerDex = maxNumberOfIdxPerDex;
+    this.maxNumberOfTypeIdxPerDex = maxNumberOfTypeIdxPerDex;
     int initialCapacity = Math.min(maxNumberOfIdxPerDex, MAX_INITIAL_EXPECTED_SIZE);
+    int initialTypeCapacity = Math.min(maxNumberOfTypeIdxPerDex, MAX_INITIAL_EXPECTED_SIZE);
     this.fieldsSeen = Sets.newHashSetWithExpectedSize(initialCapacity);
     this.methodsSeen = Sets.newHashSetWithExpectedSize(initialCapacity);
-    this.typesSeen = Sets.newHashSetWithExpectedSize(initialCapacity);
+    this.typesSeen = Sets.newHashSetWithExpectedSize(initialTypeCapacity);
   }
 
   /**
@@ -88,7 +105,7 @@ class DexLimitTracker {
   public boolean outsideLimits() {
     return fieldsSeen.size() > maxNumberOfIdxPerDex
         || methodsSeen.size() > maxNumberOfIdxPerDex
-        || typesSeen.size() > maxNumberOfIdxPerDex;
+        || typesSeen.size() > maxNumberOfTypeIdxPerDex;
   }
 
   public void clear() {

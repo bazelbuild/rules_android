@@ -18,6 +18,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import com.android.dex.Dex;
+import com.android.dex.DexFormat;
 import com.google.devtools.build.android.dexer.DexLimitTracker.DexTrackerInfo;
 import com.google.devtools.build.android.r8.CompatDexBuilder;
 import com.google.devtools.build.runfiles.Runfiles;
@@ -251,5 +252,33 @@ public class DexLimitTrackerTest {
     Dex dex2 = loadDexFromArchive(simpleDexArchive);
     DexTrackerInfo info2 = DexTrackerInfo.create(dex2);
     assertThat(info2.types).isNotEmpty();
+  }
+
+  @Test
+  public void testDefaultTypeIdLimitCappedAt32K() {
+    DexLimitTracker tracker = new DexLimitTracker(DexFormat.MAX_MEMBER_IDX);
+    String[] typesAtLimit = new String[DexLimitTracker.MAX_TYPE_IDS_PER_DEX];
+    for (int i = 0; i < typesAtLimit.length; i++) {
+      typesAtLimit[i] = "Lpkg/Type" + i + ";";
+    }
+    tracker.track(new DexTrackerInfo(new String[0], new String[0], typesAtLimit));
+    assertThat(tracker.outsideLimits()).isFalse();
+
+    tracker.track(new DexTrackerInfo(new String[0], new String[0], new String[] {"Lpkg/Extra;"}));
+    assertThat(tracker.outsideLimits()).isTrue();
+  }
+
+  @Test
+  public void testSeparateTypeIdLimit() {
+    DexLimitTracker tracker = new DexLimitTracker(100, 3);
+    tracker.track(
+        new DexTrackerInfo(
+            new String[] {"La;.f1:I", "La;.f2:I", "La;.f3:I", "La;.f4:I"},
+            new String[] {"La;.m1()V", "La;.m2()V", "La;.m3()V", "La;.m4()V"},
+            new String[] {"La;", "Lb;", "Lc;"}));
+    assertThat(tracker.outsideLimits()).isFalse();
+
+    tracker.track(new DexTrackerInfo(new String[0], new String[0], new String[] {"Ld;"}));
+    assertThat(tracker.outsideLimits()).isTrue();
   }
 }

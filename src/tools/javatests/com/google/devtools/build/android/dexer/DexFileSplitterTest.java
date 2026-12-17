@@ -18,15 +18,18 @@ import static com.google.common.truth.Truth.assertWithMessage;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertThrows;
 
+import com.android.dex.Dex;
 import com.google.common.base.Predicates;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.google.devtools.build.android.r8.CompatDexBuilder;
 import com.google.devtools.build.runfiles.Runfiles;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.TreeMap;
@@ -290,6 +293,55 @@ public class DexFileSplitterTest {
   }
 
   @Test
+  public void testTypeIdLimitOverflow() throws Exception {
+    int simpleTypes = countUniqueTypes(simpleDexArchive);
+    int fieldsTypes = countUniqueTypes(fieldsTypesDexArchive);
+    int combinedTypes = countUniqueTypes(simpleDexArchive, fieldsTypesDexArchive);
+    int singleArchiveMax = Math.max(simpleTypes, fieldsTypes);
+    assertThat(combinedTypes).isGreaterThan(singleArchiveMax);
+
+    // With a high field/method limit and a type limit equal to singleArchiveMax, the two archives
+    // must split into 2 shards solely due to the type limit.
+    ImmutableList<Path> splitArchives =
+        runDexSplitter(
+            REAL_WORLD_IDX_PER_DEX,
+            singleArchiveMax,
+            /*inclusionFilterJar=*/ null,
+            "type_limit_overflow_split",
+            fieldsTypesDexArchive,
+            simpleDexArchive);
+    assertThat(splitArchives).hasSize(2);
+
+    ImmutableList<Path> singleArchive =
+        runDexSplitter(
+            REAL_WORLD_IDX_PER_DEX,
+            combinedTypes,
+            /*inclusionFilterJar=*/ null,
+            "type_limit_overflow_fit",
+            fieldsTypesDexArchive,
+            simpleDexArchive);
+    assertThat(singleArchive).hasSize(1);
+  }
+
+  private static int countUniqueTypes(Path... dexArchives) throws IOException {
+    Set<String> types = new HashSet<>();
+    for (Path dexArchive : dexArchives) {
+      try (ZipFile zip = new ZipFile(dexArchive.toFile())) {
+        for (ZipEntry entry : Collections.list(zip.entries())) {
+          if (entry.getName().endsWith(".class.dex")) {
+            try (InputStream is = zip.getInputStream(entry)) {
+              DexLimitTracker.DexTrackerInfo info =
+                  DexLimitTracker.DexTrackerInfo.create(new Dex(is.readAllBytes()));
+              Collections.addAll(types, info.types);
+            }
+          }
+        }
+      }
+    }
+    return types.size();
+  }
+
+  @Test
   public void testShardTrackingContinuity() throws Exception {
     // multidexArchive has 4 classes with 60 methods each (total 240).
     // With limit 100, combined pairs of classes will exceed limit (60 + 60 = 120 > 100).
@@ -347,10 +399,26 @@ public class DexFileSplitterTest {
       String outputRoot,
       Path... dexArchives)
       throws ExecutionException, InterruptedException, IOException {
+    return runDexSplitter(
+        maxNumberOfIdxPerDex,
+        DexLimitTracker.MAX_TYPE_IDS_PER_DEX,
+        inclusionFilterJar,
+        outputRoot,
+        dexArchives);
+  }
+
+  private ImmutableList<Path> runDexSplitter(
+      int maxNumberOfIdxPerDex,
+      int maxNumberOfTypeIdxPerDex,
+      @Nullable Path inclusionFilterJar,
+      String outputRoot,
+      Path... dexArchives)
+      throws ExecutionException, InterruptedException, IOException {
     DexFileSplitter.Options options = new DexFileSplitter.Options();
     options.inputArchives = ImmutableList.copyOf(dexArchives);
     options.outputDirectory = tmp.newFolder(outputRoot).toPath();
     options.maxNumberOfIdxPerDex = maxNumberOfIdxPerDex;
+    options.maxNumberOfTypeIdxPerDex = maxNumberOfTypeIdxPerDex;
     options.inclusionFilterJar = inclusionFilterJar;
     DexFileSplitter.splitIntoShards(options);
     assertThat(options.outputDirectory.toFile().exists()).isTrue();

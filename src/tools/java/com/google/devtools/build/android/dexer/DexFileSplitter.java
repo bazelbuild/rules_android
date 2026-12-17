@@ -91,6 +91,11 @@ class DexFileSplitter implements Closeable {
     public int maxNumberOfIdxPerDex = DexFormat.MAX_MEMBER_IDX;
 
     @Parameter(
+        names = "--set-max-type-idx-number",
+        description = "Limit on types in a single dex file.")
+    public int maxNumberOfTypeIdxPerDex = DexLimitTracker.MAX_TYPE_IDS_PER_DEX;
+
+    @Parameter(
         names = "--inclusion_filter_jar",
         converter = CompatExistingPathConverter.class,
         description = "If given, only classes in the given Jar are included in outputs.")
@@ -119,7 +124,10 @@ class DexFileSplitter implements Closeable {
         options.inclusionFilterJar != null ? expectedEntries(options.inclusionFilterJar) : null;
     try (Closer closer = Closer.create();
         DexFileSplitter out =
-            new DexFileSplitter(options.outputDirectory, options.maxNumberOfIdxPerDex)) {
+            new DexFileSplitter(
+                options.outputDirectory,
+                options.maxNumberOfIdxPerDex,
+                Math.min(options.maxNumberOfIdxPerDex, options.maxNumberOfTypeIdxPerDex))) {
 
       // 1. Scan inputs in order and keep first occurrence of each class, keeping all zips open.
       // We don't process anything yet so we can shard in sorted order, which is what dx would do
@@ -192,6 +200,7 @@ class DexFileSplitter implements Closeable {
   @VisibleForTesting static int queueCapacity = 256;
 
   private final int maxNumberOfIdxPerDex;
+  private final int maxNumberOfTypeIdxPerDex;
   private final Path outputDirectory;
   /** Collect written zip files so we can conveniently wait for all of them to close when done. */
   private final Closer closer = Closer.create();
@@ -203,10 +212,13 @@ class DexFileSplitter implements Closeable {
   private Boolean inCoreLib;
 
   @SuppressWarnings("LenientFormatStringValidation")
-  private DexFileSplitter(Path outputDirectory, int maxNumberOfIdxPerDex) throws IOException {
+  private DexFileSplitter(
+      Path outputDirectory, int maxNumberOfIdxPerDex, int maxNumberOfTypeIdxPerDex)
+      throws IOException {
     // Expected 0 args, but got 1.
     checkArgument(!Files.isRegularFile(outputDirectory), "Must be a directory: ", outputDirectory);
     this.maxNumberOfIdxPerDex = maxNumberOfIdxPerDex;
+    this.maxNumberOfTypeIdxPerDex = maxNumberOfTypeIdxPerDex;
     this.outputDirectory = outputDirectory;
     startShard();
   }
@@ -220,7 +232,7 @@ class DexFileSplitter implements Closeable {
   }
 
   private void startShard() throws IOException {
-    tracker = new DexLimitTracker(maxNumberOfIdxPerDex);
+    tracker = new DexLimitTracker(maxNumberOfIdxPerDex, maxNumberOfTypeIdxPerDex);
     curOut =
         closer.register(
             new AsyncZipOut(
