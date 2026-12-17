@@ -1127,6 +1127,7 @@ def _generate_binary_r(
         outputs = [out_class_jar],
         mnemonic = "StarlarkRClassGenerator",
         progress_message = "Generating R classes for %{output}",
+        jvm_flags = _C1_ONLY_FLAGS,
         supports_path_mapping = True,
     )
 
