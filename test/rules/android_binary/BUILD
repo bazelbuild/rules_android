@@ -87,9 +87,25 @@ android_library(
     srcs = ["java/com/foo/AJavaClass.java"],
 )
 
+# No OS constraint (unlike :native_lib), so it analyzes for the ARM platforms.
+cc_library(
+    name = "native_lib_any_platform",
+    srcs = ["native.cc"],
+    tags = ["manual"],
+)
+
+android_binary(
+    name = "basicapp_with_native_dep",
+    srcs = ["java/com/binary/AJavaClass.java"],
+    custom_package = "com.binary",
+    manifest = "AndroidManifest.xml",
+    tags = ["manual"],
+    deps = [":native_lib_any_platform"],
+)
+
 multiple_android_platforms_test(
     name = "multiple_android_platforms_test",
-    target_under_test = ":basicapp",
+    target_under_test = ":basicapp_with_native_dep",
 )
 
 has_multi_split_test(
