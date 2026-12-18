@@ -20,7 +20,6 @@ BASE_JVMOPTS = [
     # b/71513487
     "-XX:+TieredCompilation",
     "-XX:TieredStopAtLevel=1",
-    "-Xms8g",
     "-Xmx8g",
 ]
 

@@ -577,3 +577,23 @@ package_resources_final_id_test = analysistest.make(
         "final": attr.bool(mandatory = True),
     },
 )
+
+def _busybox_no_initial_heap_test(ctx):
+    env = analysistest.begin(ctx)
+    busybox_actions = [
+        a
+        for a in analysistest.target_actions(env)
+        if [arg for arg in a.argv if "ResourceProcessorBusyBox" in arg]
+    ]
+    asserts.true(env, busybox_actions, "Expected ResourceProcessorBusyBox actions")
+    for a in busybox_actions:
+        asserts.equals(
+            env,
+            [],
+            [arg for arg in a.argv if arg.startswith("-Xms")],
+            "%s must not pre-commit its heap with -Xms" % a.mnemonic,
+        )
+        asserts.true(env, "-Xmx3G" in a.argv, "%s is missing its -Xmx3G heap cap" % a.mnemonic)
+    return analysistest.end(env)
+
+busybox_no_initial_heap_test = analysistest.make(_busybox_no_initial_heap_test)
