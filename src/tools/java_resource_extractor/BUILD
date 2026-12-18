@@ -7,5 +7,6 @@ py_binary(
     name = "resource_extractor",
     srcs = ["resource_extractor.py"],
     python_version = "PY3",
+    legacy_create_init = False,
     visibility = ["//visibility:public"],
 )
