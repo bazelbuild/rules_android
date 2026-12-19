@@ -577,3 +577,22 @@ package_resources_final_id_test = analysistest.make(
         "final": attr.bool(mandatory = True),
     },
 )
+
+def _package_resources_resource_overlays_test(ctx):
+    env = analysistest.begin(ctx)
+    actions = analysistest.target_actions(env)
+    for action in actions:
+        if action.mnemonic == "PackageAndroidResources" and "--resourceOverlays" in action.argv:
+            overlays = action.argv[action.argv.index("--resourceOverlays") + 1].split(":")
+            asserts.equals(env, [
+                "resource_processing_symbols",
+                "resources_with_dep_with_res_symbols",
+                "another_resource_processing_lib_symbols",
+            ], [path.split("/")[-2] for path in overlays])
+            return analysistest.end(env)
+    analysistest.fail(env, "Missing --resourceOverlays in PackageAndroidResources")
+    return analysistest.end(env)
+
+package_resources_resource_overlays_test = analysistest.make(
+    _package_resources_resource_overlays_test,
+)

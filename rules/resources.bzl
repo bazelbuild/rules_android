@@ -467,6 +467,20 @@ def _get_proguard_specs_for_manifest(ctx, merged_manifest):
     )
     return assumes_value_spec
 
+def _resource_overlays(deps, compiled = []):
+    # AAPT2's last overlay wins. Visit later dependencies first, then the library
+    # itself. Postorder keeps shared dependencies below every consumer, matching
+    # Gradle's resource overlay precedence.
+    transitive = []
+    for dep in utils.collect_providers(StarlarkAndroidResourcesInfo, deps)[::-1]:
+        overlays = getattr(dep, "resource_overlays", None)
+        if overlays == None:
+            # A producer without ordering information needs legacy ordering
+            # for the entire graph so that none of its resources are dropped.
+            return None
+        transitive.append(overlays)
+    return depset(compiled, transitive = transitive, order = "postorder")
+
 def _package(
         ctx,
         assets = [],
@@ -729,6 +743,7 @@ def _package(
     _busybox.package(
         ctx,
         out_file = resource_apk,
+        resource_overlays = _resource_overlays(deps),
         out_r_src_jar = r_java,
         out_r_txt = r_txt,
         out_manifest = processed_manifest,
@@ -1341,6 +1356,7 @@ def _process(
     data_binding_layout_info = None
     processed_resources = resource_files
     processed_manifest = None
+    dependency_overlays = _resource_overlays(deps + exports)
     if not defines_resources:
         if aapt:
             # Generate an empty manifest with the right package
@@ -1362,6 +1378,7 @@ def _process(
                 out_r_src_jar = ctx.actions.declare_file(ctx.label.name + ".srcjar"),
                 out_r_txt = r_txt,
                 out_manifest = out_manifest,
+                resource_overlays = dependency_overlays,
                 manifest = generated_manifest,
                 assets = assets,
                 assets_dir = assets_dir,
@@ -1551,7 +1568,7 @@ def _process(
             out_r_txt = r_txt,
             out_file = apk,
             compiled_resources = compiled_resources,
-            transitive_compiled_resources = depset(
+            transitive_compiled_resources = dependency_overlays if dependency_overlays != None else depset(
                 transitive = transitive_compiled_resources,
                 order = "preorder",
             ),
@@ -1618,6 +1635,7 @@ def _process(
     # TODO(b/69668042): Don't propagate exported providers/artifacts. Exports should respect neverlink.
     if resources_neverlink:
         resources_ctx[_PROVIDERS].append(StarlarkAndroidResourcesInfo(
+            resource_overlays = _resource_overlays(exports),
             direct_resources_nodes = depset(
                 transitive = exports_direct_resources_nodes,
                 order = "preorder",
@@ -1675,6 +1693,7 @@ def _process(
     else:
         # Depsets are ordered below to match the order in the legacy native rules.
         resources_ctx[_PROVIDERS].append(StarlarkAndroidResourcesInfo(
+            resource_overlays = _resource_overlays(deps + exports, [compiled_resources] if compiled_resources else []),
             direct_resources_nodes = depset(
                 [ResourcesNodeInfo(
                     label = ctx.label,
