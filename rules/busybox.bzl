@@ -32,6 +32,11 @@ _C1_ONLY_FLAGS = [
     "-XX:TieredStopAtLevel=1",
 ]
 
+_PSEUDO_LOCALES = [
+    "ar_XB",
+    "en_XA",
+]
+
 def _sanitize_assets_dir(assets_dir):
     sanitized_assets_dir = "/".join(
         [
@@ -200,6 +205,16 @@ def _extract_filters(
         elif item:
             out_filters.append(item)
     return sorted(out_filters)
+
+def _configure_pseudo_locales(ctx, args, resource_configs = None):
+    enabled = ctx.var.get("android_generate_pseudo_locales") == "true"
+
+    if not enabled and resource_configs:
+        configs = _extract_filters(resource_configs)
+        if any([locale in configs for locale in _PSEUDO_LOCALES]):
+            fail("Pseudo-locales require --define=android_generate_pseudo_locales=true")
+
+    args.add("--generatePseudoLocale=" + str(enabled).lower())
 
 def _format_compat_flags(flags):
     return ",".join(["%s:%s" % (k, str(v).lower()) for k, v in flags.items()])
@@ -404,6 +419,7 @@ def _package(
         args.add("--debug")
     if should_throw_on_conflict:
         args.add("--throwOnResourceConflict")
+    _configure_pseudo_locales(ctx, args, resource_configs)
     if resource_configs:
         args.add_joined("--resourceConfigs", _extract_filters(resource_configs), join_with = ",")
     if densities:
@@ -727,6 +743,8 @@ def _compile(
     args.add("--tool", "COMPILE_LIBRARY_RESOURCES")
     args.add("--")
     args.add("--aapt2", aapt.executable)
+    if resource_files:
+        _configure_pseudo_locales(ctx, args)
     args.add(
         "--resources",
         _make_resources_flag(
