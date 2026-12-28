@@ -33,6 +33,7 @@ bzl_library(
 py_binary(
     name = "merge_feature_manifests",
     srcs = ["merge_feature_manifests.py"],
+    legacy_create_init = False,
     visibility = ["//visibility:public"],
     deps = [
         "@py_absl//absl:app",

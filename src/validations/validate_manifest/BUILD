@@ -28,6 +28,7 @@ py_test(
 py_binary(
     name = "validate_manifest",
     srcs = ["validate_manifest.py"],
+    legacy_create_init = False,
     visibility = ["//visibility:public"],
     deps = [
         ":validate_manifest_lib",

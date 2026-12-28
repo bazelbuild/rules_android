@@ -449,6 +449,7 @@ py_library(
 py_binary(
     name = "aar_embedded_jars_extractor",
     srcs = ["aar_embedded_jars_extractor.py"],
+    legacy_create_init = False,
     visibility = ["//visibility:public"],
     deps = [
         ":json_worker_wrapper",
@@ -466,6 +467,7 @@ py_library(
 py_binary(
     name = "aar_embedded_proguard_extractor",
     srcs = ["aar_embedded_proguard_extractor.py"],
+    legacy_create_init = False,
     visibility = ["//visibility:public"],
     deps = [
         ":json_worker_wrapper",
@@ -480,6 +482,7 @@ py_binary(
     srcs = [
         "aar_native_libs_zip_creator.py",
     ],
+    legacy_create_init = False,
     visibility = ["//visibility:public"],
     deps = [
         ":json_worker_wrapper",
@@ -491,6 +494,7 @@ py_binary(
 py_binary(
     name = "aar_resources_extractor",
     srcs = ["aar_resources_extractor.py"],
+    legacy_create_init = False,
     visibility = ["//visibility:public"],
     deps = [
         ":json_worker_wrapper",
@@ -524,6 +528,22 @@ py_test(
     name = "aar_resources_extractor_test",
     srcs = ["aar_resources_extractor_test.py"],
     deps = [":aar_resources_extractor"],
+)
+
+py_test(
+    name = "py_binary_runfiles_test",
+    srcs = ["py_binary_runfiles_test.py"],
+    data = [
+        ":aar_embedded_jars_extractor",
+        ":aar_embedded_proguard_extractor",
+        ":aar_native_libs_zip_creator",
+        ":aar_resources_extractor",
+        "//rules/android_application:merge_feature_manifests",
+        "//src/tools/java_resource_extractor:resource_extractor",
+        "//src/validations/validate_manifest",
+    ],
+    legacy_create_init = False,
+    deps = ["@rules_python//python/runfiles"],
 )
 
 py_test(
