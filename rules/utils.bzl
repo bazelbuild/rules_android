@@ -454,6 +454,7 @@ def _run_validation(
         executable,
         outputs = [],
         tools = [],
+        mnemonic = None,
         **args):
     """Creates an action that runs an executable as a validation.
 
@@ -468,6 +469,7 @@ def _run_validation(
       executable: See ctx.actions.run#executable.
       outputs: See ctx.actions.run#outputs.
       tools: See ctx.actions.run#tools.
+      mnemonic: See ctx.actions.run#mnemonic.
       **args: Remaining args are directly propagated to ctx.actions.run_shell.
         See ctx.actions.run_shell for further documentation.
     """
@@ -503,7 +505,8 @@ VALIDATION_OUT={validation_out}
         ),
         tools = tools + ([exec_bin] if exec_bin else []),
         outputs = [validation_out] + outputs,
-        **args
+        mnemonic = mnemonic,
+        **args,
     )
 
 def get_android_toolchain(ctx):
