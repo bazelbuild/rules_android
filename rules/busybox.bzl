@@ -909,7 +909,6 @@ def _mergee_manifests_flag(manifests, sort = True):
 def _merge_manifests(
         ctx,
         out_file = None,
-        out_log_file = None,
         merge_type = "APPLICATION",
         manifest = None,
         mergee_manifests = depset(),
@@ -923,7 +922,6 @@ def _merge_manifests(
     Args:
       ctx: The context.
       out_file: A File. The output merged manifest.
-      out_log_file: A File. The output log from the merge tool.
       merge_type: A string, either APPLICATION or LIBRARY. Type of merging.
       manifest: A File. The primary AndroidManifest.xml.
       mergee_manifests: A depset of Files. All transitive manifests to be merged.
@@ -979,9 +977,6 @@ def _merge_manifests(
     if java_package:
         args.add("--customPackage", java_package)
     args.add("--manifestOutput", out_file)
-    if out_log_file:
-        args.add("--log", out_log_file)
-        outputs.append(out_log_file)
 
     _set_warning_level(ctx, args)
 
