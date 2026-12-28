@@ -186,7 +186,6 @@ def dex(ctx, jar, out_dex_shards, deps = None, bootclasspath = None):
     # (matching _C1_ONLY_FLAGS in busybox.bzl).
     jvm_flags = BASE_JVMOPTS + [
         # b/71513487
-        "-Xms8g",
         "-Xmx8g",
         "-XX:+TieredCompilation",
         "-XX:TieredStopAtLevel=1",

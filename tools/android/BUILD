@@ -260,7 +260,6 @@ _JVM_FLAGS = [
     "-XX:+TieredCompilation",
     "-XX:TieredStopAtLevel=1",
     # Consistent with what we use for desugar.
-    "-Xms8g",
     "-Xmx8g",
 ]
 
@@ -370,7 +369,6 @@ java_binary(
         "-XX:+TieredCompilation",
         "-XX:TieredStopAtLevel=1",
         # Consistent with what we use for desugar.
-        "-Xms8g",
         "-Xmx8g",
     ],
     main_class = "com.android.tools.r8.GlobalSyntheticsGenerator",

@@ -20,6 +20,14 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 
 visibility(PROJECT_VISIBILITY)
 
+# Memory the local scheduler reserves for each Desugar action. The desugar tool
+# caps its heap with -Xmx8g but commits heap on demand.
+_DESUGAR_MEMORY_MB = 1024
+
+def _resource_set_for_desugar(_os, _inputs_size):
+    # parameters are unused but required by the resource_set API
+    return {"memory": _DESUGAR_MEMORY_MB, "cpu": 1}
+
 def _desugar(
         ctx,
         input,
@@ -80,6 +88,7 @@ def _desugar(
         mnemonic = "Desugar",
         progress_message = "Desugaring %{input} for Android",
         execution_requirements = {"supports-workers": "1", "supports-path-mapping": "1"},
+        resource_set = _resource_set_for_desugar,
         use_default_shell_env = True,
         toolchain = toolchain_type,
     )

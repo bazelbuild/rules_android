@@ -9,6 +9,7 @@ load("//test/utils:lib.bzl", "failure_test")
 load(
     ":test.bzl",
     "FakeSplitTransitionTarget",
+    "busybox_no_initial_heap_test",
     "filter_multi_cpu_configuration_targets_test",
     "package_resources_final_id_test",
     "resources_package",
@@ -1920,5 +1921,10 @@ package_resources_final_id_test(
 package_resources_final_id_test(
     name = "package_resources_final_id",
     final = True,
+    target_under_test = ":resource_package_with_res_and_multiple_dep",
+)
+
+busybox_no_initial_heap_test(
+    name = "busybox_no_initial_heap",
     target_under_test = ":resource_package_with_res_and_multiple_dep",
 )
