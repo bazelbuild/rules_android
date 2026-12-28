@@ -276,6 +276,26 @@ public class AndroidResourceProcessor {
       boolean shouldZipDataBindingInfo,
       boolean useDataBindingAndroidX)
       throws IOException {
+    return processDataBindings(
+        processedResourceOutputDirectory,
+        inputResourcesDir,
+        inputResourcesDir,
+        dataBindingInfoOut,
+        packagePath,
+        shouldZipDataBindingInfo,
+        useDataBindingAndroidX);
+  }
+
+  /** As above, with the processed resources in {@code outputNamespace} below the output directory. */
+  static Path processDataBindings(
+      Path processedResourceOutputDirectory,
+      Path inputResourcesDir,
+      Path outputNamespace,
+      Path dataBindingInfoOut,
+      String packagePath,
+      boolean shouldZipDataBindingInfo,
+      boolean useDataBindingAndroidX)
+      throws IOException {
 
     if (dataBindingInfoOut == null) {
       return inputResourcesDir;
@@ -294,13 +314,13 @@ public class AndroidResourceProcessor {
       }
     }
 
-    // Create a directory for the resources, namespaced with the old resource path
+    // Create a directory for the resources, namespaced with the given path
     Path processedResourceDir =
         Files.createDirectories(
             processedResourceOutputDirectory.resolve(
-                inputResourcesDir.isAbsolute()
-                    ? inputResourcesDir.getRoot().relativize(inputResourcesDir)
-                    : inputResourcesDir));
+                outputNamespace.isAbsolute()
+                    ? outputNamespace.getRoot().relativize(outputNamespace)
+                    : outputNamespace));
 
     ProcessXmlOptionsWrapper options = new ProcessXmlOptionsWrapper();
     options.setAppId(packagePath);
