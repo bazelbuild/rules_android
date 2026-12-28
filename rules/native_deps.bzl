@@ -17,6 +17,7 @@ of split deps
 """
 
 load("//providers:providers.bzl", "AndroidBinaryNativeLibsInfo", "AndroidCcLinkParamsInfo", "AndroidNativeLibsInfo")
+load("//rules:attrs.bzl", _attrs = "attrs")
 load("//rules:utils.bzl", "utils")
 load("//rules:visibility.bzl", "PROJECT_VISIBILITY")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
@@ -31,6 +32,7 @@ SplitConfigInfo = provider(
     fields = dict(
         build_config = "The build configuration of the dep.",
         target_platform = "The target platform label of the dep.",
+        abi_name = "The Android ABI name of the dep's target platform.",
     ),
 )
 
@@ -38,16 +40,14 @@ def _split_config_aspect_impl(__, ctx):
     return SplitConfigInfo(
         build_config = ctx.configuration,
         target_platform = ctx.fragments.platform.platform,
+        abi_name = _attrs.get_abi_name(ctx, ctx.attr._cpu_constraints),
     )
 
 split_config_aspect = aspect(
     implementation = _split_config_aspect_impl,
+    attrs = _attrs.CPU_CONSTRAINTS,
     fragments = ["android"],
 )
-
-def _get_libs_dir_name(target_platform):
-    name = target_platform.name
-    return name
 
 def _get_cc_link_params_infos(ctx, deps):
     infos = []
@@ -119,9 +119,7 @@ def process(ctx, filename, merged_libraries_map = {}):
         cc_toolchain_dep = ctx.split_attr._cc_toolchain_split[key]
         cc_toolchain = cc_toolchain_dep[cc_common.CcToolchainInfo]
         build_config = cc_toolchain_dep[SplitConfigInfo].build_config
-        libs_dir_name = _get_libs_dir_name(
-            cc_toolchain_dep[SplitConfigInfo].target_platform,
-        )
+        libs_dir_name = cc_toolchain_dep[SplitConfigInfo].abi_name
         linker_input = cc_common.create_linker_input(
             owner = ctx.label,
             user_link_flags = ["-Wl,-soname=lib" + target_name],
