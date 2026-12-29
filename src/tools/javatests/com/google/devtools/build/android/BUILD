@@ -85,6 +85,19 @@ java_test(
 )
 
 java_test(
+    name = "AndroidDataBindingProcessingActionTest",
+    size = "small",
+    srcs = ["AndroidDataBindingProcessingActionTest.java"],
+    data = glob(["testing/databinding/**"]),
+    deps = [
+        ":guava",
+        "//src/tools/java/com/google/devtools/build/android:android_builder_lib",
+        "@rules_android_maven//:com_google_truth_truth",
+        "@rules_android_maven//:junit_junit",
+    ],
+)
+
+java_test(
     name = "AndroidDataMergerTest",
     size = "small",
     srcs = ["AndroidDataMergerTest.java"],

@@ -59,6 +59,24 @@ public class AndroidDataBindingProcessingAction {
     public Path outputResourceDirectory;
 
     @Parameter(
+        names = "--generated_resource_base",
+        converter = CompatPathConverter.class,
+        description =
+            "A directory of generated files. An input source root below it is appended to the"
+                + " output resource directory with _gen<index of this option> in its place.")
+    public List<Path> generatedResourceBases = ImmutableList.of();
+
+    private Path outputNamespace(Path resourceRoot) {
+      for (int i = 0; i < generatedResourceBases.size(); i++) {
+        Path base = generatedResourceBases.get(i);
+        if (resourceRoot.startsWith(base)) {
+          return Path.of("_gen" + i).resolve(base.relativize(resourceRoot));
+        }
+      }
+      return resourceRoot;
+    }
+
+    @Parameter(
         names = "--packageType",
         converter = CompatVariantTypeConverter.class,
         description =
@@ -113,6 +131,7 @@ public class AndroidDataBindingProcessingAction {
         AndroidResourceProcessor.processDataBindings(
             options.outputResourceDirectory,
             resourceRoot,
+            options.outputNamespace(resourceRoot),
             dataBindingInfoOutDir.getPath(),
             options.appId,
             /* shouldZipDataBindingInfo= */ false,

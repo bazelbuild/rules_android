@@ -998,6 +998,10 @@ def _merge_manifests(
         supports_path_mapping = True,
     )
 
+def _get_generated_resource_bases(resource_files):
+    """Returns the output roots of the generated files, in the order that numbers them."""
+    return {f.root.path: None for f in resource_files if not f.is_source}.keys()
+
 def _process_databinding(
         ctx,
         out_databinding_info = None,
@@ -1035,6 +1039,10 @@ def _process_databinding(
     args.add("--tool", "PROCESS_DATABINDING")
     args.add("--")
     args.add("--output_resource_directory", databinding_resources_dirname)
+    args.add_all(
+        _get_generated_resource_bases(resource_files),
+        before_each = "--generated_resource_base",
+    )
     args.add_all(res_dirs, before_each = "--resource_root")
     args.add("--dataBindingInfoOut", out_databinding_info)
     args.add("--appId", java_package)
@@ -1427,6 +1435,7 @@ busybox = struct(
     parse = _parse,
     merge_assets = _merge_assets,
     make_resources_flag = _make_resources_flag,
+    get_generated_resource_bases = _get_generated_resource_bases,
     process_databinding = _process_databinding,
     generate_binary_r = _generate_binary_r,
     make_aar = _make_aar,

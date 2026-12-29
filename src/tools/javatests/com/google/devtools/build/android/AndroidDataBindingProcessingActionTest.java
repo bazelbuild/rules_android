@@ -16,6 +16,7 @@ package com.google.devtools.build.android;
 import static com.google.common.truth.Truth.assertThat;
 
 import com.google.common.io.MoreFiles;
+import com.google.common.io.RecursiveDeleteOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -47,7 +48,8 @@ public class AndroidDataBindingProcessingActionTest {
   @After
   public void deletePaths() throws Exception {
     Files.deleteIfExists(dataBindingInfoOut);
-    MoreFiles.deleteRecursively(tempDir);
+    // macOS and Windows have no SecureDirectoryStream, which the default needs.
+    MoreFiles.deleteRecursively(tempDir, RecursiveDeleteOption.ALLOW_INSECURE);
   }
 
   @Test
@@ -112,5 +114,25 @@ public class AndroidDataBindingProcessingActionTest {
     ZipFile layoutInfo = new ZipFile(dataBindingInfoOut.toFile());
     List<? extends ZipEntry> zipEntries = Collections.list(layoutInfo.entries());
     assertThat(zipEntries).hasSize(2);
+  }
+
+  @Test
+  public void testGeneratedResourceBase() throws Exception {
+    String databinding =
+        testDataPrefix
+            + "src/tools/javatests/com/google/devtools/build/android/testing/databinding";
+    Path output = tempDir.resolve("res");
+
+    String[] args = {
+      "--output_resource_directory=" + output,
+      "--generated_resource_base=" + databinding + "/res",
+      "--generated_resource_base=" + databinding,
+      "--resource_root=" + databinding + "/res2",
+      "--dataBindingInfoOut=" + dataBindingInfoOut,
+      "--appId=foo.bar",
+    };
+    AndroidDataBindingProcessingAction.main(args);
+
+    assertThat(Files.exists(output.resolve("_gen1/res2/layout/lib2_layout.xml"))).isTrue();
   }
 }
