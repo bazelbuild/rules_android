@@ -26,5 +26,6 @@ import org.junit.runners.Suite;
   DexingKeyR8Test.class,
   LazyArchiveClassFileProviderTest.class,
   OutputConsumerTest.class,
+  ZipUtilsTest.class,
 })
 public class AllTests {}

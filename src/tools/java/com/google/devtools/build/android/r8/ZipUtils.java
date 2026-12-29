@@ -60,15 +60,7 @@ public class ZipUtils {
     if (entry.getCrc() != -1) {
       copy.setCrc(entry.getCrc());
     }
-    if (entry.getCreationTime() != null) {
-      copy.setCreationTime(entry.getCreationTime());
-    }
-    if (entry.getLastModifiedTime() != null) {
-      copy.setLastModifiedTime(entry.getLastModifiedTime());
-    }
-    if (entry.getLastAccessTime() != null) {
-      copy.setLastAccessTime(entry.getLastAccessTime());
-    }
+    copy.setTime(0);
     return copy;
   }
 
