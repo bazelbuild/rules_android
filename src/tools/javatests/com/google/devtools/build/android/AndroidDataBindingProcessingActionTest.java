@@ -16,6 +16,7 @@ package com.google.devtools.build.android;
 import static com.google.common.truth.Truth.assertThat;
 
 import com.google.common.io.MoreFiles;
+import com.google.common.io.RecursiveDeleteOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -47,7 +48,8 @@ public class AndroidDataBindingProcessingActionTest {
   @After
   public void deletePaths() throws Exception {
     Files.deleteIfExists(dataBindingInfoOut);
-    MoreFiles.deleteRecursively(tempDir);
+    // macOS and Windows have no SecureDirectoryStream, which the default needs.
+    MoreFiles.deleteRecursively(tempDir, RecursiveDeleteOption.ALLOW_INSECURE);
   }
 
   @Test
