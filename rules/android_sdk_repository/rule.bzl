@@ -250,7 +250,19 @@ def _android_sdk_repository_extension_impl(module_ctx):
     # NOTE: 'watch' is the best approximation for the extension_metadata
     # function accepting the reproducible paramater
     if hasattr(module_ctx, "watch"):
-        return module_ctx.extension_metadata(reproducible = True)
+        # A root configure tag can customize a toolchain registered by a dependency
+        # without importing its repository. Leave use_repo up to that root.
+        if root_modules or not module_ctx.modules[0].is_root:
+            return module_ctx.extension_metadata(reproducible = True)
+
+        # In the tagless setup documented in the README, the root imports the
+        # repository to register the toolchains itself.
+        regular = module_ctx.root_module_has_non_dev_dependency
+        return module_ctx.extension_metadata(
+            root_module_direct_deps = ["androidsdk"] if regular else [],
+            root_module_direct_dev_deps = [] if regular else ["androidsdk"],
+            reproducible = True,
+        )
     return None
 
 android_sdk_repository_extension = module_extension(
