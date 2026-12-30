@@ -13,6 +13,7 @@
 # limitations under the License.
 """Tests for android_binary."""
 
+load("@bazel_features//private:util.bzl", "lt")  # buildifier: disable=bzl-visibility
 load("@rules_cc//cc:defs.bzl", "CcToolchainConfigInfo")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load(
@@ -29,6 +30,13 @@ load(
 )
 
 visibility(PROJECT_VISIBILITY)
+
+_DESUGAR_FOR_ANDROID_FLAG = (
+    "//command_line_option:desugar_for_android" if lt("9.1.0") else str(Label("//flags:desugar_for_android"))
+)
+_DESUGAR_JAVA8_LIBS_FLAG = (
+    "//command_line_option:desugar_java8_libs" if lt("9.1.0") else str(Label("//flags:desugar_java8_libs"))
+)
 
 def _fake_cc_toolchain_config_impl(ctx):
     return cc_common.create_cc_toolchain_config_info(
@@ -131,4 +139,84 @@ def _has_multi_split_test_impl(ctx):
 
 has_multi_split_test = unittest.make(
     impl = _has_multi_split_test_impl,
+)
+
+def _desugar_globals_without_java8_libs_test_impl(ctx):
+    """Tests that unminified android_binary appends desugar globals without --desugar_java8_libs."""
+    env = analysistest.begin(ctx)
+    actions = {a.mnemonic: a for a in analysistest.target_actions(env)}
+    append_action = actions.get("AppendDesugarDexes", None)
+    asserts.true(
+        env,
+        append_action != None,
+        "Expected AppendDesugarDexes action when desugar_for_android=True and desugar_java8_libs=False",
+    )
+    if append_action != None:
+        input_basenames = [f.basename for f in append_action.inputs.to_list()]
+        asserts.true(
+            env,
+            "desugar_globals.zip" in input_basenames,
+            "Expected desugar_globals.zip in AppendDesugarDexes inputs, got: %s" % input_basenames,
+        )
+        asserts.false(
+            env,
+            "java8_legacy.dex.zip" in input_basenames,
+            "Did not expect java8_legacy.dex.zip when desugar_java8_libs=False, got: %s" % input_basenames,
+        )
+    return analysistest.end(env)
+
+desugar_globals_without_java8_libs_test = analysistest.make(
+    impl = _desugar_globals_without_java8_libs_test_impl,
+    config_settings = {
+        _DESUGAR_FOR_ANDROID_FLAG: True,
+        _DESUGAR_JAVA8_LIBS_FLAG: False,
+    },
+)
+
+def _desugar_globals_disabled_when_desugar_off_test_impl(ctx):
+    """Tests that desugar globals are not appended when desugar_for_android=False."""
+    env = analysistest.begin(ctx)
+    actions = {a.mnemonic: a for a in analysistest.target_actions(env)}
+    asserts.false(
+        env,
+        "AppendDesugarDexes" in actions,
+        "Did not expect AppendDesugarDexes action when desugar_for_android=False",
+    )
+    return analysistest.end(env)
+
+desugar_globals_disabled_when_desugar_off_test = analysistest.make(
+    impl = _desugar_globals_disabled_when_desugar_off_test_impl,
+    config_settings = {
+        _DESUGAR_FOR_ANDROID_FLAG: False,
+        _DESUGAR_JAVA8_LIBS_FLAG: False,
+    },
+)
+
+def _no_desugar_java8_libs_transition_impl(_settings, _attr):
+    return {
+        _DESUGAR_FOR_ANDROID_FLAG: True,
+        _DESUGAR_JAVA8_LIBS_FLAG: False,
+    }
+
+_no_desugar_java8_libs_transition = transition(
+    implementation = _no_desugar_java8_libs_transition_impl,
+    inputs = [],
+    outputs = [
+        _DESUGAR_FOR_ANDROID_FLAG,
+        _DESUGAR_JAVA8_LIBS_FLAG,
+    ],
+)
+
+def _no_desugar_java8_libs_apk_impl(ctx):
+    return [DefaultInfo(files = depset(ctx.files.apk))]
+
+no_desugar_java8_libs_apk = rule(
+    implementation = _no_desugar_java8_libs_apk_impl,
+    attrs = {
+        "apk": attr.label(
+            allow_single_file = [".apk"],
+            cfg = _no_desugar_java8_libs_transition,
+            mandatory = True,
+        ),
+    },
 )
