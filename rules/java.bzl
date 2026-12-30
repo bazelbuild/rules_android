@@ -555,7 +555,7 @@ def _check_one_version(
     else:
         allowlist = java_toolchain._one_version_allowlist
 
-    if not tool or not allowlist:
+    if not tool:
         return None
 
     output = ctx.actions.declare_file(ctx.label.name + "-one-version.txt")
@@ -565,7 +565,8 @@ def _check_one_version(
     args.use_param_file("@%s", use_always = True)
 
     args.add("--output", output)
-    args.add("--allowlist", allowlist)
+    if allowlist:
+        args.add("--allowlist", allowlist)
     if one_version_enforcement_level == "WARNING":
         args.add("--succeed_on_found_violations")
     args.add_all(
@@ -585,7 +586,7 @@ def _check_one_version(
         arguments = [args],
         outputs = [output],
         inputs = depset(
-            [allowlist] + (owner_overrides.keys() if owner_overrides else []),
+            ([allowlist] if allowlist else []) + (owner_overrides.keys() if owner_overrides else []),
             transitive = [inputs],
         ),
         mnemonic = "JavaOneVersion",
