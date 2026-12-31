@@ -670,9 +670,6 @@ def _package(
             _busybox.merge_manifests(
                 ctx,
                 out_file = merged_manifest,
-                out_log_file = ctx.actions.declare_file(
-                    "_migrated/_merged/" + ctx.label.name + "/manifest_merger_log.txt",
-                ),
                 manifest = g3itr_manifest,
                 mergee_manifests = mergee_manifests,
                 manifest_values = manifest_values,
