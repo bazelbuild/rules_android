@@ -310,10 +310,8 @@ public class AarGeneratorActionTest {
       for (int count = 0; count != -1; count = zis.read(buffer)) {
         baos.write(buffer);
       }
-      // Replace Windows path separators so that test cases are consistent across platforms.
-      String name = z.getName().replace('\\', '/');
       operation.perform(
-          name, z.getTime(), new String(baos.toByteArray(), StandardCharsets.UTF_8));
+          z.getName(), z.getTime(), new String(baos.toByteArray(), StandardCharsets.UTF_8));
       z = zis.getNextEntry();
     }
   }

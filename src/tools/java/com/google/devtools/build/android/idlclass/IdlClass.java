@@ -28,6 +28,7 @@ import com.google.devtools.build.android.JarTime;
 import com.google.devtools.build.buildjar.proto.JavaCompilation.CompilationUnit;
 import com.google.devtools.build.buildjar.proto.JavaCompilation.Manifest;
 import java.io.BufferedOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -181,7 +182,8 @@ public class IdlClass {
       }
 
       for (Path path : files) {
-        ZipEntry entry = new ZipEntry(tempDir.relativize(path).toString());
+        ZipEntry entry =
+            new ZipEntry(tempDir.relativize(path).toString().replace(File.separatorChar, '/'));
         entry.setTimeLocal(JarTime.DEFAULT_TIMESTAMP);
         entry.setSize(Files.size(path));
         entry.setCompressedSize(Files.size(path));
