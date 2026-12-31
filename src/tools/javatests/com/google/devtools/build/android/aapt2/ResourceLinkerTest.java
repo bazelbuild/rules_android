@@ -27,6 +27,7 @@ import com.google.common.io.RecursiveDeleteOption;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.devtools.build.android.AaptCommandBuilder;
+import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -306,6 +307,25 @@ public class ResourceLinkerTest {
         .isEqualTo(workingDir.resolve("bin." + ResourceLinker.PROTO_EXTENSION));
   }
 
+  @Test
+  public void testLink_backslashesInAssetNames_becomeSlashesOnlyOnWindows() throws Exception {
+    PackagedResources packaged =
+        ResourceLinker.create(AAPT2, executorService, workingDir)
+            .aapt2Executor(new RecordingAapt2Executor())
+            .aapt2CompatFlags(ImmutableMap.of("aapt2_proto_output_supported", "true"))
+            .dependencies(ImmutableList.of(StaticLibrary.from(ANDROID_JAR)))
+            .link(createCompiledResourcesWithManifest());
+    String asset =
+        File.separatorChar == '\\' ? "assets/dir/nested/file.txt" : "assets/dir\\nested\\file.txt";
+
+    for (Path apk : ImmutableList.of(packaged.apk(), packaged.proto())) {
+      try (ZipFile zip = new ZipFile(apk.toFile())) {
+        assertThat(zip.stream().map(ZipEntry::getName))
+            .containsExactly("AndroidManifest.xml", asset, "resources.pb");
+      }
+    }
+  }
+
   private CompiledResources createCompiledResourcesWithManifest() throws IOException {
     Path manifest = tempDir.resolve("AndroidManifest.xml");
     Files.writeString(manifest, "<manifest package=\"com.test.pkg\"/>");
@@ -342,10 +362,15 @@ public class ResourceLinkerTest {
       return commands.stream().map(args -> args.get(1)).collect(toImmutableList());
     }
 
-    /** Writes a zip containing the entries that {@link ProtoApk#readFrom} requires. */
+    /**
+     * Writes a zip containing the entries that {@link ProtoApk#readFrom} requires, and an asset
+     * named the way aapt2 names it on Windows.
+     */
     private static void writeMinimalApk(Path path) throws IOException {
       try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(path.toFile()))) {
-        for (String name : ImmutableList.of("AndroidManifest.xml", "resources.pb")) {
+        for (String name :
+            ImmutableList.of(
+                "AndroidManifest.xml", "assets/dir\\nested\\file.txt", "resources.pb")) {
           ZipEntry entry = new ZipEntry(name);
           entry.setMethod(ZipEntry.STORED);
           entry.setSize(0);
