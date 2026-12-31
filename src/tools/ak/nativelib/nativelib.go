@@ -128,7 +128,7 @@ func doWork(nativeLibs []string, architecture, out string) error {
 		if err != nil {
 			return err
 		}
-		ziputils.WriteFile(zipWriter, f, p)
+		ziputils.WriteFile(zipWriter, f, filepath.ToSlash(p))
 	}
 	zipWriter.Close()
 	return nil

@@ -304,8 +304,14 @@ public class AarGeneratorAction {
       }
     }
 
+    private String entryName(Path path) {
+      return new File(dirName, root.relativize(path).toString())
+          .toString()
+          .replace(File.separatorChar, '/');
+    }
+
     private void writeFileEntry(Path file) throws IOException {
-      ZipEntry entry = new ZipEntry(new File(dirName, root.relativize(file).toString()).toString());
+      ZipEntry entry = new ZipEntry(entryName(file));
       entry.setTimeLocal(JarTime.DEFAULT_TIMESTAMP);
       zipOut.putNextEntry(entry);
       zipOut.write(Files.readAllBytes(file));
@@ -313,8 +319,7 @@ public class AarGeneratorAction {
     }
 
     private void writeDirectoryEntry(Path dir) throws IOException {
-      ZipEntry entry =
-          new ZipEntry(new File(dirName, root.relativize(dir).toString()).toString() + "/");
+      ZipEntry entry = new ZipEntry(entryName(dir) + "/");
       entry.setTimeLocal(JarTime.DEFAULT_TIMESTAMP);
       zipOut.putNextEntry(entry);
       zipOut.closeEntry();
