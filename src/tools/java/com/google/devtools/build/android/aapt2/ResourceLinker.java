@@ -20,12 +20,15 @@ import static com.google.devtools.build.android.ziputils.DataDescriptor.EXTSIZ;
 import static com.google.devtools.build.android.ziputils.DirectoryEntry.CENCRC;
 import static com.google.devtools.build.android.ziputils.DirectoryEntry.CENHOW;
 import static com.google.devtools.build.android.ziputils.DirectoryEntry.CENLEN;
+import static com.google.devtools.build.android.ziputils.DirectoryEntry.CENOFF;
 import static com.google.devtools.build.android.ziputils.DirectoryEntry.CENSIZ;
 import static com.google.devtools.build.android.ziputils.DirectoryEntry.CENTIM;
+import static com.google.devtools.build.android.ziputils.EndOfCentralDirectory.ENDOFF;
 import static com.google.devtools.build.android.ziputils.LocalFileHeader.LOCFLG;
 import static com.google.devtools.build.android.ziputils.LocalFileHeader.LOCHOW;
 import static com.google.devtools.build.android.ziputils.LocalFileHeader.LOCSIZ;
 import static com.google.devtools.build.android.ziputils.LocalFileHeader.LOCTIM;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.stream.Collectors.toList;
 import static java.util.zip.ZipEntry.DEFLATED;
 import static java.util.zip.ZipEntry.STORED;
@@ -64,6 +67,7 @@ import com.google.devtools.build.android.ziputils.ZipOut;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import java.io.BufferedWriter;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -548,11 +552,35 @@ public class ResourceLinker {
     logger.fine(
         aapt2Executor.execute(linkCommand, String.format("Linking %s", compiled.getManifest())));
     profiler.recordEndOf("fulllink");
+    if (File.separatorChar == '\\') {
+      fixEntrySeparators(linked);
+      if (protoOutputPath != null) {
+        fixEntrySeparators(protoOutputPath);
+      }
+    }
     if (!optimizeThroughput) {
       Path optimized = optimize(compiled, linked, asProto);
       return asProto ? optimized : copyAndFixCompression(optimized, workingDirectory);
     }
     return linked;
+  }
+
+  /** Replaces the backslashes that aapt2 on Windows writes in the names of nested assets. */
+  private static void fixEntrySeparators(Path apk) throws IOException {
+    try (FileChannel channel =
+        FileChannel.open(apk, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
+      ZipIn zipIn = new ZipIn(channel, apk.toString());
+      long offset = zipIn.endOfCentralDirectory().get(ENDOFF);
+      for (DirectoryEntry entry : zipIn.centralDirectory().list()) {
+        String filename = entry.getFilename();
+        if (filename.contains("\\")) {
+          byte[] fixed = filename.replace('\\', '/').getBytes(UTF_8);
+          channel.write(ByteBuffer.wrap(fixed), entry.get(CENOFF) + LocalFileHeader.SIZE);
+          channel.write(ByteBuffer.wrap(fixed), offset + DirectoryEntry.SIZE);
+        }
+        offset += entry.getSize();
+      }
+    }
   }
 
   /** Modes for overriding compression of a given file. */
