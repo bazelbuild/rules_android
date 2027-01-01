@@ -250,8 +250,8 @@ def _process_deploy_jar(ctx, java_package, jvm_ctx, proto_ctx, resources_ctx, **
         resources_ctx.processed_manifest,
     ]
 
-    properties_file = _genfiles_artifact(ctx, "test_config.properties")
-    properties_jar = _genfiles_artifact(ctx, "properties.jar")
+    properties_file = _robolectric_artifact(ctx, "test_config.properties")
+    properties_jar = _robolectric_artifact(ctx, "properties.jar")
     ctx.actions.expand_template(
         template = utils.only(get_android_toolchain(ctx).robolectric_template.files.to_list()),
         output = properties_file,
@@ -459,9 +459,9 @@ def _check_src_pkg(ctx, warn = True):
             else:
                 log.error(msg)
 
-def _genfiles_artifact(ctx, name):
+def _robolectric_artifact(ctx, name):
     return ctx.actions.declare_file(
-        "/".join([ctx.genfiles_dir.path, ctx.label.name, name]),
+        "/".join(["_robolectric", ctx.label.name, name]),
     )
 
 def _get_test_class(ctx):
